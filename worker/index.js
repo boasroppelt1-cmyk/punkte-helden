@@ -156,7 +156,7 @@ async function seedTimetables(db) {
   await db.prepare('INSERT OR IGNORE INTO auth (k, v) VALUES (?, ?)').bind('tt_seeded', '1').run();
 }
 
-const CAL_TTL = 2 * 3600e3; // alle 2 Stunden neu holen
+const CAL_TTL = 3600e3; // jede Stunde neu holen
 const CAL_TZ = 'Europe/Berlin';
 
 async function icsSources(db) {

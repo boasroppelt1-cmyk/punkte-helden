@@ -195,7 +195,7 @@ export function pickDay(tt: Timetable, nowMs: number, events: CalEvent[], change
       ...(skipped ? { skipped } : {}),
     };
   }
-  return { date: today, label: 'Heute', isToday: true, rows: [], todayOff };
+  return { date: today, label: 'Heute', isToday: true, rows: [], ...(todayOff.off && !todayOff.weekend ? { todayOff } : {}) };
 }
 
 export type RowState = 'vorbei' | 'jetzt' | 'kommt';

@@ -21,11 +21,13 @@ import { DayPlan } from '../components/DayPlan';
 
 /** Stundenplan-Ansicht des Monitors: für jedes Kind der wichtige Schultag, darunter die nächsten Termine */
 function PlanBoard({ data, kids, now, events }: { data: AppData; kids: Kid[]; now: number; events: CalEvent[] }) {
-  const upcoming = upcomingEvents(events, kids.map((k) => k.id), now, 14).slice(0, 5);
+  // Nur Kinder mit eingetragenem Stundenplan zeigen
+  const shown = kids.filter((k) => timetableFor(data, k).days.some((d) => d && Object.keys(d).length > 0));
+  const upcoming = upcomingEvents(events, shown.map((k) => k.id), now, 14).slice(0, 4);
   return (
     <div className="mon-plan">
-      <main className="mon-plan-kids" style={{ ['--cols' as string]: Math.min(kids.length, 3) }}>
-        {kids.map((k) => (
+      <main className="mon-plan-kids" style={{ ['--cols' as string]: Math.max(1, Math.min(shown.length, 3)) }}>
+        {shown.map((k) => (
           <DayPlan key={k.id} kid={k} big pick={pickDay(timetableFor(data, k), now, events, data.changes)} changes={data.changes} now={now} />
         ))}
       </main>
@@ -35,7 +37,7 @@ function PlanBoard({ data, kids, now, events }: { data: AppData; kids: Kid[]; no
           {upcoming.map((e) => (
             <span key={e.id} className={'mon-event' + (isFreeEvent(e) ? ' free' : '')}>
               <small>{fmtEventWhen(e, now)}</small> {e.title}
-              {e.kidIds.length === 1 && kids.length > 1 && <i> · {kids.find((k) => k.id === e.kidIds[0])?.name}</i>}
+              {e.kidIds.length === 1 && shown.length > 1 && <i> · {kids.find((k) => k.id === e.kidIds[0])?.name}</i>}
             </span>
           ))}
         </footer>

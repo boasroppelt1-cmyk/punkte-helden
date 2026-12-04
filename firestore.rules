@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Jede Familie liegt unter families/{familyCode}. Nur angemeldete (anonyme) App-Nutzer dürfen lesen/schreiben.
+    // Der Familien-Code wirkt wie ein Passwort – wählt einen langen, nicht erratbaren Code.
+    match /families/{family}/{document=**} {
+      allow read, write: if request.auth != null && family.size() >= 6;
+    }
+  }
+}

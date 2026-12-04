@@ -1,0 +1,20 @@
+{
+  // Cloudflare Worker: liefert dist/ aus und stellt /api/ mit D1-Speicher bereit.
+  // Bauen + Veröffentlichen: npm run deploy:cloudflare
+  "name": "punkte-helden-app",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/", "/index.html", "/login", "/monitor", "/monitor/", "/stundenplan", "/stundenplan/"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      // Ohne database_id legt Wrangler die Datenbank beim ersten Deploy selbst an
+      "database_name": "punkteliste"
+    }
+  ],
+  "observability": { "enabled": true }
+}

@@ -27,7 +27,7 @@ export function DayPlan({ kid, pick, changes, now, big }: { kid: Kid; pick: DayP
   const notes = dayNotes(changes, kid.id, pick.date);
   const sport = needsSportBag(pick.rows);
   const wd = WEEKDAYS[parseYmd(pick.date).getDay()];
-  const free = pick.todayOff ?? pick.skipped;
+  const free = [pick.todayOff, pick.skipped].find((f) => f?.off && f.reason);
   return (
     <section className={'dayplan' + (big ? ' big' : '')} style={{ ['--kid' as string]: kid.color }}>
       <header className="dp-head">

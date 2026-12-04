@@ -7,7 +7,7 @@ import { inArtifact } from './env';
 // Hier: alle 30 Minuten abfragen, letzten Stand für Starts ohne Netz merken.
 
 const CACHE_KEY = 'punkte-helden:kalender';
-const REFRESH_MS = 30 * 60e3;
+const REFRESH_MS = 15 * 60e3;
 
 export interface CalendarState {
   events: CalEvent[];

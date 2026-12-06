@@ -792,3 +792,32 @@ code { background: #f3f0ff; padding: 1px 6px; border-radius: 6px; font-size: .85
 }
 .plan-preview { margin-top: 10px; }
 .plan-preview summary { cursor: pointer; font-weight: 800; color: #7b61ff; }
+
+/* ---------- Übersichts-Monitor im Hochformat: jedes Kind eine breite Zeile ---------- */
+@media (orientation: portrait) and (min-width: 521px) {
+  .monitor { padding: 2.2vh 3vw; }
+  .mon-kids { grid-template-columns: 1fr; grid-template-rows: repeat(var(--n), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 1.8vh; margin-top: 1.4vh; }
+  .mon-kid {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas: 'ring top' 'ring reward' 'ring awards';
+    align-content: center; justify-items: start; column-gap: 4vw; row-gap: 1.2vh;
+    padding: 2vh 4vw; border-radius: clamp(24px, 3vw, 56px);
+  }
+  .mon-main { display: contents; }
+  .mon-kid-top { grid-area: top; justify-self: stretch; gap: 2.4vw; }
+  .mon-kid-top > div:last-child { min-width: 0; }
+  .mon-ring { grid-area: ring; align-self: center; }
+  .mon-reward { grid-area: reward; justify-self: stretch; max-width: 100%; }
+  .mon-awards { grid-area: awards; justify-content: flex-start; height: auto; min-height: 0; gap: 2vw; }
+  .mon-kid .mon-main .mon-ring .ring { --ring: min(40vw, calc(58vh / var(--n))) !important; }
+  .mon-kid .mon-main .mon-num { font-size: calc(var(--ring) * 0.26); }
+  .mon-kid .mon-main .mon-unit { font-size: calc(var(--ring) * 0.07); }
+  .mon-kid-top h2 { font-size: clamp(1.8rem, min(7vw, calc(8vh / var(--n))), 5.5rem); }
+  .mon-avatar .avatar { width: clamp(52px, min(11vw, calc(12vh / var(--n))), 130px) !important; height: clamp(52px, min(11vw, calc(12vh / var(--n))), 130px) !important; font-size: clamp(30px, min(6.4vw, calc(7vh / var(--n))), 76px) !important; }
+  .mon-chips { flex-wrap: wrap; }
+  .mon-chips .chip { font-size: clamp(.85rem, 2vw, 1.5rem); padding: .3vh 1.6vw; }
+  .mon-award { flex: 0 1 auto; width: clamp(64px, 10vw, 140px); }
+  .mon-award small { font-size: clamp(.75rem, 1.6vw, 1.15rem); }
+}

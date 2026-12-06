@@ -229,6 +229,7 @@ export function Monitor({ only }: { only?: 'plan' } = {}) {
         style={{
           ['--cols' as string]: kids.length <= 3 || oneRow ? kids.length : Math.ceil(kids.length / 2),
           ['--rows' as string]: kids.length <= 3 || oneRow ? 1 : 2,
+          ['--n' as string]: Math.max(1, kids.length),
         }}
       >
         {kids.map((k, i) => {

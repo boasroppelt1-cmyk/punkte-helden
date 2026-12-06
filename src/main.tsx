@@ -17,7 +17,7 @@ if (!inArtifact && location.pathname === '/login' && 'serviceWorker' in navigato
 } else if (!inArtifact && 'serviceWorker' in navigator)
   registerSW({
     immediate: true,
-    // Dauerhaft offene Geräte (Küchen-Monitor) holen neue Versionen von selbst: alle 15 Minuten nachsehen
+    // Dauerhaft offene Geräte (Übersichts-Monitor) holen neue Versionen von selbst: alle 15 Minuten nachsehen
     onRegisteredSW(_url, reg) {
       if (reg) setInterval(() => reg.update().catch(() => {}), 15 * 60 * 1000);
     },

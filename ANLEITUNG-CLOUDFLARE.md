@@ -1,6 +1,20 @@
 # Punkte-Helden auf Cloudflare
 
-Die App läuft als **Cloudflare Worker**. Der Worker liefert die Seite aus und speichert alle Punkte in der **D1-Datenbank `punkteliste`**. Alle Geräte (Handys, Tablet, Küchen-Monitor) sehen Änderungen nach etwa 2–3 Sekunden. Ohne Netz läuft die App weiter und lädt später hoch.
+## Veröffentlichen im Konto „Familyhub“ (einmalig, geht am Handy)
+
+1. **Konto-ID holen:** Im [Cloudflare-Dashboard](https://dash.cloudflare.com) oben das Konto **Familyhub** wählen. Die Konto-ID steht rechts unter „Account ID“ (bzw. in der Adresse: `dash.cloudflare.com/<Konto-ID>/…`).
+2. **API-Token erstellen:** Profil (oben rechts) → **API-Tokens** → **Token erstellen** → Vorlage **„Cloudflare Workers bearbeiten“** → bei „Kontoressourcen“ **Familyhub** wählen → Token erstellen → kopieren.
+3. **In GitHub eintragen:** Repository `boasroppelt1-cmyk/punkte-helden` → **Settings → Secrets and variables → Actions → New repository secret**:
+   - `CLOUDFLARE_API_TOKEN` = der Token aus Schritt 2
+   - `CLOUDFLARE_ACCOUNT_ID` = die Konto-ID aus Schritt 1
+4. **Starten:** Repository → **Actions** → „Auf Cloudflare veröffentlichen“ → **Run workflow**. Nach 1–2 Minuten ist die App online unter `https://punkte-helden-app.<familyhub-subdomain>.workers.dev`. Die Datenbank `punkteliste` legt der erste Deploy im Konto Familyhub automatisch an.
+
+Danach wird jede Änderung auf `main` automatisch veröffentlicht.
+
+**Punkte mitnehmen:** Das neue Konto startet mit leerer Datenbank. In der bisherigen Version Eltern-Bereich → Backup → JSON herunterladen, in der neuen Version Eltern-Bereich → Backup → laden.
+
+
+Die App läuft als **Cloudflare Worker**. Der Worker liefert die Seite aus und speichert alle Punkte in der **D1-Datenbank `punkteliste`**. Alle Geräte (Handys, Tablet, Übersichts-Monitor) sehen Änderungen nach etwa 2–3 Sekunden. Ohne Netz läuft die App weiter und lädt später hoch.
 
 Kosten: Der kostenlose Tarif reicht (100.000 Anfragen pro Tag; ein Monitor, der rund um die Uhr läuft, braucht etwa 35.000).
 
@@ -33,7 +47,7 @@ npm run deploy:cloudflare
 | Gerät | Adresse |
 |---|---|
 | Handy / Tablet | `https://punkte-helden-app.<dein-name>.workers.dev` → im Browser „Zum Home-Bildschirm“ |
-| Küchen-Monitor | `…workers.dev/monitor` (ohne Anmeldung) |
+| Übersichts-Monitor | `…workers.dev/monitor` (ohne Anmeldung) |
 | Eltern-Bereich | `…workers.dev/#/eltern` |
 
 Unter ⚙️ Eltern-Bereich → „Geräte verbinden“ steht der Sync-Status.

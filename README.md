@@ -106,7 +106,7 @@ Der Status oben zeigt danach „☁️ Synchron“. Ohne Internet steht dort „
 ### 4. Übersichts-Monitor starten
 
 1. Auf dem Monitor-Gerät (Tablet, alter Laptop, Fire-TV-Browser, Raspberry Pi …) die App öffnen und **📺 Übersichts-Monitor** wählen. Direkter Link: `…/#/monitor`.
-2. **Einmal „Tippen zum Starten“.** Das schaltet Vollbild und Sound frei, der Bildschirm bleibt dank Wake Lock an.
+2. Der Monitor startet sofort, der Bildschirm bleibt dank Wake Lock an. Bei der ersten Berührung schaltet er auf Vollbild und gibt den Ton frei (das verlangen die Browser).
 3. Tipps:
    - **Tablet:** Die App vorher installieren (Homescreen) und Auto-Sperre aufs Maximum stellen. iOS unterstützt Wake Lock ab iOS 16.4 in installierten Web-Apps. Sonst unter Einstellungen → Anzeige → Automatische Sperre → „Nie“.
    - **Android:** „Bildschirmfixierung“ verwenden, damit die App vorne bleibt.

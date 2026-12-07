@@ -96,7 +96,6 @@ function useWakeLock(active: boolean) {
 export function Monitor({ only }: { only?: 'plan' } = {}) {
   const { data } = useStore();
   const now = useNow();
-  const [started, setStarted] = useState(false);
   const [chrome, setChrome] = useState(true);
   // Antippen eines Kindes: Bild hüpft groß heraus – reine Spielerei, ändert nichts
   const [poke, setPoke] = useState<{ id: string; n: number } | null>(null);
@@ -170,15 +169,17 @@ export function Monitor({ only }: { only?: 'plan' } = {}) {
     return () => clearTimeout(hideT.current);
   }, []);
 
-  const start = async () => {
-    setStarted(true);
-    playTick(); // schaltet Audio frei
-    try {
-      await document.documentElement.requestFullscreen?.();
-    } catch {
-      /* iOS: kein Fullscreen – egal */
-    }
-  };
+  // Kein Start-Bildschirm mehr: Der Monitor läuft sofort (Bildschirm-wach wird beim Öffnen angefordert).
+  // Browser erlauben Vollbild erst nach einer Berührung – das passiert still bei der ersten Berührung.
+  useEffect(() => {
+    const first = () => {
+      document.documentElement.requestFullscreen?.().catch(() => {
+        /* iOS / eingebettet: kein Vollbild – egal */
+      });
+    };
+    window.addEventListener('pointerdown', first, { once: true });
+    return () => window.removeEventListener('pointerdown', first);
+  }, []);
 
   return (
     <div className={'screen monitor' + (dark ? ' dark' : '')} onPointerMove={showChrome} onPointerDown={showChrome}>
@@ -376,13 +377,6 @@ export function Monitor({ only }: { only?: 'plan' } = {}) {
         )}
       </AnimatePresence>
 
-      {!started && (
-        <motion.button className="mon-start" onClick={start} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-          <span>📺</span>
-          Tippen zum Starten
-          <small>Vollbild · Sound · Bildschirm bleibt an</small>
-        </motion.button>
-      )}
     </div>
   );
 }

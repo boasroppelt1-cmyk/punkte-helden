@@ -268,9 +268,6 @@ h3 { font-size: 1.25rem; margin-bottom: 10px; }
 .mon-award small { font-weight: 700; font-size: .85rem; }
 .mon-award-empty { opacity: .6; font-weight: 700; align-self: center; }
 .mon-chrome { position: fixed !important; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); right: 14px; display: flex; gap: 10px; align-items: center; z-index: 100 !important; }
-.mon-start { position: fixed !important; inset: 0; z-index: 200 !important; background: rgba(30,20,70,.55); backdrop-filter: blur(4px); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 2.4rem; font-weight: 800; gap: 8px; }
-.mon-start span { font-size: 6rem; animation: wiggle 2s infinite; }
-.mon-start small { font-size: 1.1rem; opacity: .8; font-weight: 600; }
 
 .monitor.dark { --ink: #f1eefe; --ink-soft: #b9b2dd; color: var(--ink); background: radial-gradient(ellipse at top, #241a4d 0%, #0d0a22 70%); }
 .monitor.dark .mon-kid { background: rgba(30, 24, 66, .72); border-color: color-mix(in srgb, var(--kid) 55%, transparent); box-shadow: 0 0 40px color-mix(in srgb, var(--kid) 22%, transparent); }

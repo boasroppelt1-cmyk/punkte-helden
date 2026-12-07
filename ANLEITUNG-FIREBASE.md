@@ -91,7 +91,7 @@ Tipp: Schick dir die Konfiguration und den Familien-Code per Nachricht an dich s
 ## Teil E – Übersichts-Monitor
 
 1. Auf dem Monitor-Gerät die App öffnen (am besten vom Homescreen) → **📺 Übersichts-Monitor**.
-2. **Einmal auf „Tippen zum Starten“** tippen. Das schaltet Vollbild, Sound und „Bildschirm bleibt an“ ein.
+2. Der Monitor startet sofort, der Bildschirm bleibt an. Bei der ersten Berührung schaltet er auf Vollbild und gibt den Ton frei.
 3. Tablet: Auto-Sperre in den Geräteeinstellungen hochsetzen bzw. auf „Nie“ stellen. Android: „Bildschirmfixierung“ verwenden.
    PC/Raspberry Pi: `chromium --kiosk "https://DEINE-URL.web.app/#/monitor"` in den Autostart legen.
 

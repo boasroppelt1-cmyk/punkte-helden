@@ -5,7 +5,9 @@
 - Ampel: **Gelb** – kritische/hohe Code-Befunde behoben; offen sind Schritte, die nur der Mensch erledigen kann (Repo privat, Links/Passwort erneuern) und Mittel-Befunde
 
 ## Inventar
-- Typ: PWA (React/Vite) + Cloudflare Worker `punkte-helden-app` mit D1-Datenbank `punkteliste`
+- Live: https://punkte-helden.familyhub-ed0.workers.dev/ (Cloudflare-Konto Familyhub, Worker `punkte-helden`)
+- Typ: PWA (React/Vite) + Cloudflare Worker (im Code `punkte-helden-app`) mit D1-Datenbank `punkteliste`
+- Hinweis: Die GitHub Action veröffentlicht bisher ins alte Konto (`…d7h95dp55d.workers.dev`); die Familyhub-Version wird auf anderem Weg aktualisiert → Veröffentlichungsweg klären, damit die Fixes dort ankommen
 - Einstiegspunkte: `/`, `/login`, `/monitor` (ohne Anmeldung, nur lesen), `/stundenplan`, `/api/ping`, `/api/me`, `/api/login`, `/api/logout`, `/api/passwort`, `/api/sync`, `/api/batch`, `/api/kalender`, `/api/kalender/quellen`
 - Externe Dienste: Elternnachricht-Kalender (ICS, serverseitig abgerufen), Google Fonts
 - Geheimnisse: Familien-Passwort (Hash), Kalender-Links, Sitzungsschlüssel (D1), GitHub-Secret `CLOUDFLARE_API_TOKEN`

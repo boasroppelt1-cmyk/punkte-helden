@@ -6,8 +6,8 @@
 
 ## Inventar
 - Live: https://punkte-helden.familyhub-ed0.workers.dev/ (Cloudflare-Konto Familyhub, Worker `punkte-helden`)
-- Typ: PWA (React/Vite) + Cloudflare Worker (im Code `punkte-helden-app`) mit D1-Datenbank `punkteliste`
-- Hinweis: Die GitHub Action veröffentlicht bisher ins alte Konto (`…d7h95dp55d.workers.dev`); die Familyhub-Version wird auf anderem Weg aktualisiert → Veröffentlichungsweg klären, damit die Fixes dort ankommen
+- Typ: PWA (React/Vite) + Cloudflare Worker `punkte-helden` mit D1-Datenbank `punkteliste`
+- Veröffentlichung: Cloudflare (Familyhub) ist mit dem Repo verbunden und baut `main`; die GitHub Action ist nur noch Build-Prüfung ohne Zugangsdaten (R1: weniger Secrets)
 - Einstiegspunkte: `/`, `/login`, `/monitor` (ohne Anmeldung, nur lesen), `/stundenplan`, `/api/ping`, `/api/me`, `/api/login`, `/api/logout`, `/api/passwort`, `/api/sync`, `/api/batch`, `/api/kalender`, `/api/kalender/quellen`
 - Externe Dienste: Elternnachricht-Kalender (ICS, serverseitig abgerufen), Google Fonts
 - Geheimnisse: Familien-Passwort (Hash), Kalender-Links, Sitzungsschlüssel (D1), GitHub-Secret `CLOUDFLARE_API_TOKEN`
@@ -41,4 +41,5 @@
 3. **Familien-Passwort ändern**: Eltern-Bereich → ⚙️ Einstellungen → Geräte verbinden → „Familien-Passwort ändern“ (mind. 8 Zeichen, nicht erratbar).
 4. Pull Request `sicherheit/v1.0` prüfen und mergen (danach veröffentlicht GitHub automatisch).
 5. Entscheiden, ob der Übersichts-Monitor weiter ohne Passwort erreichbar sein soll.
-6. GitHub: Settings → Code security → Dependabot alerts/security updates und Secret scanning einschalten.
+6. Altes Cloudflare-Konto: Worker `punkte-helden-app` und das GitHub-Secret `CLOUDFLARE_API_TOKEN` löschen, wenn nicht mehr gebraucht.
+7. GitHub: Settings → Code security → Dependabot alerts/security updates und Secret scanning einschalten.

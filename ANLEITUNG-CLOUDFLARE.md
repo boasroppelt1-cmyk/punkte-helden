@@ -1,15 +1,18 @@
 # Punkte-Helden auf Cloudflare
 
-## Veröffentlichen im Konto „Familyhub“ (einmalig, geht am Handy)
+## Veröffentlichen im Konto „Familyhub“
 
-1. **Konto-ID holen:** Im [Cloudflare-Dashboard](https://dash.cloudflare.com) oben das Konto **Familyhub** wählen. Die Konto-ID steht rechts unter „Account ID“ (bzw. in der Adresse: `dash.cloudflare.com/<Konto-ID>/…`).
-2. **API-Token erstellen:** Profil (oben rechts) → **API-Tokens** → **Token erstellen** → Vorlage **„Cloudflare Workers bearbeiten“** → bei „Kontoressourcen“ **Familyhub** wählen → Token erstellen → kopieren.
-3. **In GitHub eintragen:** Repository `boasroppelt1-cmyk/punkte-helden` → **Settings → Secrets and variables → Actions → New repository secret**:
-   - `CLOUDFLARE_API_TOKEN` = der Token aus Schritt 2
-   - `CLOUDFLARE_ACCOUNT_ID` = die Konto-ID aus Schritt 1
-4. **Starten:** Repository → **Actions** → „Auf Cloudflare veröffentlichen“ → **Run workflow**. Nach 1–2 Minuten ist die App online unter `https://punkte-helden-app.<familyhub-subdomain>.workers.dev`. Die Datenbank `punkteliste` legt der erste Deploy im Konto Familyhub automatisch an.
+Die App läuft unter **https://punkte-helden.familyhub-ed0.workers.dev/** (Worker `punkte-helden`).
+Cloudflare ist mit diesem Repository verbunden und baut jede Änderung auf `main` automatisch
+(Build-Befehl `npm run build`, Deploy-Befehl `npx wrangler deploy`). Der Name in `wrangler.jsonc`
+muss dazu `punkte-helden` lauten.
 
-Danach wird jede Änderung auf `main` automatisch veröffentlicht.
+Die GitHub Action „Build-Prüfung“ prüft nur, ob alles baut; sie lädt nichts hoch. Das GitHub-Secret
+`CLOUDFLARE_API_TOKEN` (altes Konto) wird nicht mehr gebraucht und kann gelöscht werden.
+
+**Secrets (optional)** im Familyhub-Dashboard → Workers & Pages → punkte-helden → Einstellungen →
+Variablen und Geheimnisse: `ICS_SOURCES`, `TIMETABLES`, `PASSWORD_HASH` (siehe `.dev.vars.example`).
+Einfacher: Kalender-Links und Passwort im Eltern-Bereich pflegen.
 
 **Punkte mitnehmen:** Das neue Konto startet mit leerer Datenbank. In der bisherigen Version Eltern-Bereich → Backup → JSON herunterladen, in der neuen Version Eltern-Bereich → Backup → laden.
 
@@ -23,12 +26,12 @@ Kosten: Der kostenlose Tarif reicht (100.000 Anfragen pro Tag; ein Monitor, der 
 1. Im [Cloudflare-Dashboard](https://dash.cloudflare.com) links **Workers & Pages** öffnen und auf **Erstellen** klicken.
 2. **Repository importieren** wählen, GitHub verbinden und das Repo **`claude`** auswählen.
 3. Einstellungen:
-   - **Projektname:** `punkte-helden-app` (muss genau so heißen)
+   - **Projektname:** `punkte-helden` (muss genau so heißen wie in `wrangler.jsonc`)
    - **Build-Befehl:** `npm run build`
    - **Deploy-Befehl:** `npx wrangler deploy`
    - Unter **Erweitert → Branch** den Branch mit dieser Datei wählen
 4. **Erstellen und bereitstellen**. Nach 1–2 Minuten ist die App online unter
-   `https://punkte-helden-app.<dein-name>.workers.dev`
+   `https://punkte-helden.familyhub-ed0.workers.dev`
 
 Danach wird jede neue Version auf dem Branch automatisch gebaut und veröffentlicht.
 
@@ -46,7 +49,7 @@ npm run deploy:cloudflare
 
 | Gerät | Adresse |
 |---|---|
-| Handy / Tablet | `https://punkte-helden-app.<dein-name>.workers.dev` → im Browser „Zum Home-Bildschirm“ |
+| Handy / Tablet | `https://punkte-helden.familyhub-ed0.workers.dev` → im Browser „Zum Home-Bildschirm“ |
 | Übersichts-Monitor | `…workers.dev/monitor` (ohne Anmeldung) |
 | Eltern-Bereich | `…workers.dev/#/eltern` |
 
@@ -61,7 +64,7 @@ Das erste Gerät, das die neue Adresse öffnet, legt die Startdaten an. Damit El
 
 ## Anmeldung
 
-- **Übersichts-Monitor:** `https://punkte-helden-app.d7h95dp55d.workers.dev/monitor` – ohne Anmeldung, nur anzeigen.
+- **Übersichts-Monitor:** `https://punkte-helden.familyhub-ed0.workers.dev/monitor` – ohne Anmeldung, nur anzeigen.
 - **Alles andere** (Punkte eintragen, Eltern-Bereich): Familien-Passwort. Jedes Gerät bleibt danach ein Jahr angemeldet.
 - Das Passwort ist fest im Worker eingestellt, nur als Hash (`PASSWORD_HASH` in `worker/index.js`, dort steht auch, wie man einen neuen erzeugt). Ein neuer Hash meldet alle Geräte ab.
 - Gerät abmelden: Eltern-Bereich → „Geräte verbinden“.

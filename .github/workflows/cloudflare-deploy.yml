@@ -1,19 +1,20 @@
-name: Auf Cloudflare veröffentlichen
+name: Build-Prüfung
 
-# Baut die App und veröffentlicht sie als Worker "punkte-helden-app" (gleiche Adresse, gleiche Datenbank).
-# Braucht im Repo unter Settings → Secrets and variables → Actions das Secret CLOUDFLARE_API_TOKEN
-# (Cloudflare-API-Token mit der Vorlage „Cloudflare Workers bearbeiten“) und CLOUDFLARE_ACCOUNT_ID (Konto-ID von „Familyhub“).
+# Veröffentlicht wird direkt von Cloudflare (Konto „Familyhub“, Worker „punkte-helden“,
+# mit diesem Repository verbunden): jede Änderung auf main wird dort automatisch gebaut.
+# Diese Action prüft nur, dass die App baut und der Worker gültig ist – sie lädt nichts hoch
+# und braucht deshalb keine Cloudflare-Zugangsdaten.
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
-concurrency:
-  group: cloudflare
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,8 +24,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npx --yes wrangler@4 deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Konto „Familyhub“: ID als Repository-Secret, damit der Code an kein Konto gebunden ist
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || 'ae0dcea5e8a82af5bc1ea6e3dcee6fab' }}
+      - run: node --check worker/index.js

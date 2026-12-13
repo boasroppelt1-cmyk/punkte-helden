@@ -114,7 +114,7 @@ export function Monitor({ only }: { only?: 'plan' } = {}) {
   const hideT = useRef<number>();
 
   // Punkte und Stundenplan: abwechselnd oder fest (Einstellung), Antippen hält die Ansicht 5 Minuten
-  // Stundenpläne kommen nur mit Anmeldung vom Server: ohne Anmeldung zeigt der Monitor nur Punkte
+  // Stundenpläne nur, wenn welche gepflegt sind (der Monitor ist wie alles andere angemeldet)
   const planAvailable = hasPlans(data);
   const mode = only === 'plan' ? 'plan' : !planAvailable ? 'punkte' : data.settings.monitorPlan ?? 'wechsel';
   const sek = Math.max(10, data.settings.monitorPlanSek || 30);

@@ -1,7 +1,7 @@
 {
   // Cloudflare Worker: liefert dist/ aus und stellt /api/ mit D1-Speicher bereit.
   // Bauen + Veröffentlichen: npm run deploy:cloudflare
-  "name": "punkte-helden-app",
+  "name": "punkte-helden",
   "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
   "assets": {

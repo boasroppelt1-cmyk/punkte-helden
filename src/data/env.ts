@@ -21,7 +21,7 @@ export async function useCapability<T = any>(name: string): Promise<T | null> {
   }
 }
 
-/** Auf dem eigenen Server unter /monitor: nur der Übersichts-Monitor, ohne Anmeldung */
+/** Auf dem eigenen Server unter /monitor: nur der Übersichts-Monitor (mit Anmeldung wie alles andere) */
 export const monitorOnly = !inArtifact && /^\/monitor\/?$/.test(location.pathname);
 
 /** Auf dem eigenen Server unter /stundenplan: nur der Stundenplan im Vollbild, mit Anmeldung */

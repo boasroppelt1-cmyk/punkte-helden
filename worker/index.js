@@ -4,9 +4,9 @@
 // /api/sync?since=<rev> ab, dadurch sehen Handy und Monitor alles live.
 //
 // Zugriff:
-// - /monitor ist ohne Anmeldung erreichbar (nur lesen).
-// - Alles andere (App, Punkte eintragen, Einstellungen) braucht das Familien-Passwort.
-//   Das Passwort ist fest eingestellt (nur als PBKDF2-Hash, siehe PASSWORD_HASH).
+// - Alles (App, Übersichts-Monitor, Punkte eintragen, Einstellungen) braucht das Familien-Passwort.
+//   Ohne Anmeldung gibt die API keine Daten heraus; die App leitet zur Anmeldeseite.
+//   Passwort-Hash: Datenbank (im Eltern-Bereich änderbar) → Secret PASSWORD_HASH → Übergangs-Hash (siehe unten).
 //   Angemeldete Geräte bleiben ein Jahr angemeldet (HttpOnly-Cookie).
 
 const COLLS = new Set(['kids', 'tasks', 'entries', 'rewards', 'icons', 'timetables', 'changes', 'meta']);
@@ -14,12 +14,15 @@ const MAX_DOC = 1_500_000;
 const MAX_OPS = 200;
 const COOKIE = 'ph_session';
 const SESSION_DAYS = 365;
-const PBKDF2_ITER = 5000;
+const PBKDF2_ITER_LEGACY = 5000;
+const PBKDF2_ITER = 100000; // Höchstwert, den Cloudflare Workers für PBKDF2 erlaubt
 // Fest eingestelltes Familien-Passwort als "salt:hash" (PBKDF2-SHA256, 5000 Runden),
 // berechnet aus dem normalisierten Passwort (klein geschrieben, siehe normalize()).
 // Neues Passwort: node -e "const c=require('crypto'),s=c.randomBytes(16).toString('hex');console.log(s+':'+c.pbkdf2Sync('neues-passwort-klein',s,5000,32,'sha256').toString('hex'))"
 // Ein neuer Hash meldet automatisch alle Geräte ab.
-const PASSWORD_HASH = '2ccb8f1ca66bd5e15a9e2f7d0b513542:5c2395316dbb3c27951f457ac6771c63bb39329772aa6c92834f608c145e76de';
+// ÜBERGANG: Dieser alte Hash stand öffentlich im Code. Er gilt nur, bis im Eltern-Bereich ein neues
+// Passwort gesetzt wird (dann liegt der Hash nur noch in der Datenbank) oder das Secret PASSWORD_HASH existiert.
+const LEGACY_PASSWORD_HASH = '2ccb8f1ca66bd5e15a9e2f7d0b513542:5c2395316dbb3c27951f457ac6771c63bb39329772aa6c92834f608c145e76de';
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS docs (coll TEXT NOT NULL, id TEXT NOT NULL, data TEXT, rev INTEGER NOT NULL, PRIMARY KEY (coll, id))',
@@ -28,6 +31,7 @@ const SCHEMA = [
   "INSERT OR IGNORE INTO meta (k, v) VALUES ('rev', 0)",
   'CREATE TABLE IF NOT EXISTS auth (k TEXT PRIMARY KEY, v TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS cache (k TEXT PRIMARY KEY, v TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS login_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL)',
 ];
 
 let schemaReady = false;
@@ -55,10 +59,21 @@ async function getAuth(db, k) {
   return r ? r.v : null;
 }
 
-async function hashPassword(pw, salt) {
+async function hashPassword(pw, salt, iterations = PBKDF2_ITER) {
   const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: PBKDF2_ITER }, key, 256);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations }, key, 256);
   return hex(bits);
+}
+
+/** Aktuell gültiger Passwort-Hash: Datenbank (im Eltern-Bereich gesetzt) → Secret PASSWORD_HASH → alter Übergangs-Hash */
+async function currentPassword(db, env) {
+  const parse = (v) => {
+    const parts = String(v || '').split(':');
+    if (parts.length === 3 && /^\d+$/.test(parts[0])) return { iter: +parts[0], salt: parts[1], hash: parts[2] };
+    if (parts.length === 2) return { iter: PBKDF2_ITER_LEGACY, salt: parts[0], hash: parts[1] };
+    return null;
+  };
+  return parse(await getAuth(db, 'password')) || parse(env && env.PASSWORD_HASH) || parse(LEGACY_PASSWORD_HASH);
 }
 
 function sameString(a, b) {
@@ -84,25 +99,25 @@ async function sign(db, payload) {
 }
 
 // Sitzungen hängen am Passwort: neues Passwort = alle Geräte abgemeldet
-const sessionPayload = (exp) => exp + '|' + PASSWORD_HASH.split(':')[0];
+const sessionPayload = (exp, pw) => exp + '|' + pw.salt;
 
-async function makeToken(db) {
+async function makeToken(db, env) {
   const exp = String(Date.now() + SESSION_DAYS * 864e5);
-  return exp + '.' + (await sign(db, sessionPayload(exp)));
+  return exp + '.' + (await sign(db, sessionPayload(exp, await currentPassword(db, env))));
 }
 const cookieFor = (token) => `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
 const clearCookie = `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
 // Anmeldung per Cookie oder (falls der Browser keine Cookies behält) per Header x-session
-async function validToken(db, token) {
+async function validToken(db, env, token) {
   const m = /^([0-9]+)\.([0-9a-f]{64})$/.exec(token || '');
   if (!m || Number(m[1]) < Date.now()) return false;
-  return sameString(m[2], await sign(db, sessionPayload(m[1])));
+  return sameString(m[2], await sign(db, sessionPayload(m[1], await currentPassword(db, env))));
 }
-async function loggedIn(req, db) {
+async function loggedIn(req, db, env) {
   const c = (req.headers.get('cookie') || '').match(new RegExp('(?:^|;\\s*)' + COOKIE + '=([^;]+)'));
-  if (c && (await validToken(db, c[1]))) return true;
-  return validToken(db, req.headers.get('x-session'));
+  if (c && (await validToken(db, env, c[1]))) return true;
+  return validToken(db, env, req.headers.get('x-session'));
 }
 
 // Verzeiht Groß/Klein, Umlaute (ö = oe), Leerzeichen statt Bindestrich und lange Striche vom iPhone
@@ -115,32 +130,57 @@ function normalize(pw) {
     .replace(/[\s\u2010-\u2015\u2212_]+/g, '-');
 }
 
-async function checkPassword(pw) {
-  const [salt, hash] = PASSWORD_HASH.split(':');
-  return sameString(hash, await hashPassword(normalize(pw), salt));
+async function checkPassword(db, env, pw) {
+  const cur = await currentPassword(db, env);
+  return !!cur && sameString(cur.hash, await hashPassword(normalize(pw), cur.salt, cur.iter));
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// ---------- Schutz gegen Passwort-Raten: max. 10 Fehlversuche je Adresse in 15 Minuten ----------
+const FAIL_MAX = 10;
+const FAIL_WINDOW = 15 * 60e3;
+const clientIp = (req) => (req.headers.get('cf-connecting-ip') || 'unbekannt').slice(0, 64);
+async function isLocked(db, req) {
+  const r = await db.prepare('SELECT n, t FROM login_fail WHERE ip = ?').bind(clientIp(req)).first();
+  return !!r && Date.now() - r.t < FAIL_WINDOW && r.n >= FAIL_MAX;
+}
+async function noteFail(db, req) {
+  const now = Date.now();
+  await db
+    .prepare('INSERT INTO login_fail (ip, n, t) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET n = CASE WHEN ? - t > ? THEN 1 ELSE n + 1 END, t = CASE WHEN ? - t > ? THEN ? ELSE t END')
+    .bind(clientIp(req), now, now, FAIL_WINDOW, now, FAIL_WINDOW, now)
+    .run();
+  // Alte Einträge gelegentlich aufräumen
+  if (Math.random() < 0.05) await db.prepare('DELETE FROM login_fail WHERE ? - t > ?').bind(now, FAIL_WINDOW).run();
+}
+const clearFails = (db, req) => db.prepare('DELETE FROM login_fail WHERE ip = ?').bind(clientIp(req)).run();
+const tooMany = () => json({ error: 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.' }, 429);
+
 // ---------- Schulkalender (ICS aus der Elternnachricht-App) ----------
 // Die Links sind persönlich und bleiben auf dem Server: Der Worker holt die Kalender,
 // die Geräte bekommen nur die Termine. Ändern im Eltern-Bereich → 📅 Stundenplan.
-const DEFAULT_ICS = [
-  {
-    kidId: 'elia',
-    url: 'https://www.elternnachricht.de/eltern-kalender/01982d00-2d82-7b28-834a-787c003426dd/ics/d6518e9b-3c51-4456-88ba-39ddbe49e0b2-7e6c641a-bb24-487d-8b93-f119d90d603f',
-  },
-  {
-    kidId: 'levi',
-    url: 'https://www.elternnachricht.de/eltern-kalender/019f7f9d-7a41-713a-a996-364f1231cdf0/ics/3192bedd-4ace-4483-9572-4eb4d31c2efb-2a1d6e07-929f-4b71-89fa-849c03dc2136',
-  },
-];
-// Startpläne (von den Fotos, gültig ab 09.11.2026). Werden beim ersten angemeldeten Abruf
-// einmal in die Datenbank gelegt und stehen so nicht in der öffentlichen App.
-const DEFAULT_TIMETABLES = [{"match":"elia","title":"Klasse M11 · 4. Klasse","validFrom":"2026-11-09","legend":"FA = Freiarbeit (Frau Becker)","periods":[{"id":"s1","label":"1. Stunde","start":"07:45","end":"08:45"},{"id":"s2","label":"2. Stunde","start":"08:45","end":"09:30"},{"id":"s3","label":"3. Stunde","start":"09:30","end":"10:15"},{"id":"p1","label":"Hofpause","start":"10:15","end":"10:40","pause":true},{"id":"s4","label":"4. Stunde","start":"10:45","end":"11:30"},{"id":"s5","label":"5. Stunde","start":"11:35","end":"12:20"},{"id":"p2","label":"Hofpause","start":"12:20","end":"12:30","pause":true},{"id":"s6","label":"6. Stunde","start":"12:30","end":"13:15"}],"days":[{"s1":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s2":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s3":{"subject":"Englisch","teacher":"Frau Kowalski"},"s4":{"subject":"Religion","teacher":"Frau Kowalski"},"s5":{"subject":"Musik","teacher":"Frau Kusch"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s2":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s3":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s4":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s5":{"subject":"Sport","teacher":"Frau Kaiser"},"s6":{"subject":"Sport","teacher":"Frau Kaiser"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Gerontopoulou"},"s2":{"subject":"Freiarbeit","teacher":"Frau Gerontopoulou"},"s3":{"subject":"Englisch","teacher":"Frau Kowalski"},"s4":{"subject":"Englisch","teacher":"Frau Kowalski"},"s5":{"subject":"Religion","teacher":"Frau Kowalski"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s2":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s3":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s4":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s5":{"subject":"Sachunterricht","teacher":"Frau Aßmann"},"s6":{"subject":"Sachunterricht","teacher":"Frau Aßmann"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s2":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s3":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s4":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s5":{"subject":"Kunst","teacher":"Herr Jarosch"},"s6":{"subject":"Kunst","teacher":"Herr Jarosch"}}],"changedAt":0},{"match":"levi","title":"Klasse M9 · 1. Klasse","validFrom":"2026-11-09","legend":"FA = Freiarbeit (Deutsch, Mathematik, Sachunterricht) · Jekits = Musikunterricht der Musikschule Heiligenhaus","periods":[{"id":"s1","label":"1. Stunde","start":"07:45","end":"08:45"},{"id":"s2","label":"2. Stunde","start":"08:45","end":"09:30"},{"id":"s3","label":"3. Stunde","start":"09:30","end":"09:50"},{"id":"p1","label":"Frühstücks- & Hofpause","start":"09:50","end":"10:40","pause":true},{"id":"s4","label":"4. Stunde","start":"10:45","end":"11:30"},{"id":"s5","label":"5. Stunde","start":"11:35","end":"12:20"},{"id":"p2","label":"Hofpause","start":"12:20","end":"12:30","pause":true},{"id":"s6","label":"6. Stunde","start":"12:30","end":"13:15"}],"days":[{"s1":{"subject":"Freiarbeit · Lesen","teacher":"Frau Kaiser"},"s2":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s3":{"subject":"Religion","teacher":"Frau Becker"},"s4":{"subject":"Musik","teacher":"Herr Jarosch"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s2":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s3":{"subject":"Freiarbeit"},"s4":{"subject":"Freiarbeit"},"s5":{"subject":"Sach/Kunst"},"s6":{"subject":"Sach/Kunst","teacher":"Frau Kowalski"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s2":{"subject":"Freiarbeit"},"s3":{"subject":"Jekits","teacher":"Frau Einighammer und Frau Helmes"},"s4":{"subject":"Sport","teacher":"Frau Assmann"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s2":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s3":{"subject":"Sport"},"s4":{"subject":"Freiarbeit"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s2":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s3":{"subject":"Freiarbeit","teacher":"Frau Kusch"},"s4":{"subject":"Freiarbeit · Lesen"}}],"changedAt":0}];
+// Keine persönlichen Links im Code (öffentliches Repo): Startwerte kommen aus dem Cloudflare-Secret
+// ICS_SOURCES (JSON-Liste [{"kidId":"…","url":"https://…"}]) oder werden im Eltern-Bereich eingetragen.
+function envJson(env, name) {
+  try {
+    const v = env && env[name];
+    return v ? JSON.parse(v) : null;
+  } catch {
+    return null;
+  }
+}
+const defaultIcs = (env) => {
+  const list = envJson(env, 'ICS_SOURCES');
+  return Array.isArray(list) ? list : [];
+};
+// Startpläne stehen nicht im öffentlichen Code (Kinder- und Lehrerdaten). Optional als Cloudflare-Secret
+// TIMETABLES (JSON-Liste wie früher, mit "match"); sonst im Eltern-Bereich → 📅 Stundenplan pflegen.
 
-async function seedTimetables(db) {
+async function seedTimetables(db, env) {
   if (await getAuth(db, 'tt_seeded')) return;
+  const DEFAULT_TIMETABLES = envJson(env, 'TIMETABLES');
+  if (!Array.isArray(DEFAULT_TIMETABLES) || !DEFAULT_TIMETABLES.length) return;
   const { results: have } = await db.prepare("SELECT id FROM docs WHERE coll = 'timetables' AND data IS NOT NULL").all();
   const { results: kids } = await db.prepare("SELECT id, data FROM docs WHERE coll = 'kids' AND data IS NOT NULL").all();
   if (!kids.length) return; // noch keine Kinder angelegt: später nochmal
@@ -159,14 +199,14 @@ async function seedTimetables(db) {
 const CAL_TTL = 3600e3; // jede Stunde neu holen
 const CAL_TZ = 'Europe/Berlin';
 
-async function icsSources(db) {
+async function icsSources(db, env) {
   const raw = await getAuth(db, 'ics_sources');
-  if (!raw) return DEFAULT_ICS;
+  if (!raw) return defaultIcs(env);
   try {
     const list = JSON.parse(raw);
-    return Array.isArray(list) ? list : DEFAULT_ICS;
+    return Array.isArray(list) ? list : defaultIcs(env);
   } catch {
-    return DEFAULT_ICS;
+    return defaultIcs(env);
   }
 }
 
@@ -247,10 +287,10 @@ function parseIcs(text, kidId) {
   return out;
 }
 
-async function loadCalendar(db, force) {
+async function loadCalendar(db, env, force) {
   const row = await db.prepare("SELECT v, t FROM cache WHERE k = 'calendar'").first();
   if (row && !force && Date.now() - row.t < CAL_TTL) return JSON.parse(row.v);
-  const sources = await icsSources(db);
+  const sources = await icsSources(db, env);
   const from = addDay(new Date().toISOString().slice(0, 10), -7);
   const to = addDay(from, 200);
   const results = await Promise.all(
@@ -306,15 +346,9 @@ function opToStmt(db, op) {
   throw new Error('Unbekannte Operation');
 }
 
-// Ohne Anmeldung (öffentlicher Monitor) keine Stundenpläne herausgeben
-const PRIVATE_COLLS = new Set(['timetables', 'changes']);
-
-function toDoc(r, hideSecrets) {
+function toDoc(r) {
   if (r.data === null) return { coll: r.coll, id: r.id, data: null };
-  const data = JSON.parse(r.data);
-  // Ohne Anmeldung (Monitor) den PIN-Hash des Eltern-Bereichs nicht herausgeben
-  if (hideSecrets && r.coll === 'meta' && r.id === 'settings' && data) delete data.pinHash;
-  return { coll: r.coll, id: r.id, data };
+  return { coll: r.coll, id: r.id, data: JSON.parse(r.data) };
 }
 
 async function handleApi(req, env, path) {
@@ -325,17 +359,40 @@ async function handleApi(req, env, path) {
   const method = req.method;
 
   if (method === 'GET' && path === '/api/me') {
-    return json({ loggedIn: await loggedIn(req, db), passwordSet: true });
+    return json({ loggedIn: await loggedIn(req, db, env), passwordSet: true, legacyPassword: !(await getAuth(db, 'password')) && !env.PASSWORD_HASH });
   }
 
   if (method === 'POST' && path === '/api/login') {
     const body = await req.json().catch(() => ({}));
-    const pw = typeof body.password === 'string' ? body.password : '';
-    if (!(await checkPassword(pw))) {
+    const pw = typeof body.password === 'string' ? body.password.slice(0, 500) : '';
+    if (await isLocked(db, req)) return tooMany();
+    if (!(await checkPassword(db, env, pw))) {
+      await noteFail(db, req);
       await sleep(600);
       return json({ error: 'Falsches Passwort.' }, 401);
     }
-    const token = await makeToken(db);
+    await clearFails(db, req);
+    const token = await makeToken(db, env);
+    return json({ ok: true, token }, 200, { 'set-cookie': cookieFor(token) });
+  }
+
+  // Familien-Passwort ändern: nur angemeldet und mit dem bisherigen Passwort. Meldet alle anderen Geräte ab.
+  if (method === 'POST' && path === '/api/passwort') {
+    if (!(await loggedIn(req, db, env))) return json({ error: 'Bitte anmelden.', code: 'login' }, 401);
+    const body = await req.json().catch(() => ({}));
+    const current = typeof body.current === 'string' ? body.current.slice(0, 500) : '';
+    const next = typeof body.next === 'string' ? normalize(body.next) : '';
+    if (await isLocked(db, req)) return tooMany();
+    if (!(await checkPassword(db, env, current))) {
+      await noteFail(db, req);
+      await sleep(600);
+      return json({ error: 'Das bisherige Passwort stimmt nicht.' }, 401);
+    }
+    if (next.length < 8 || next.length > 200) return json({ error: 'Das neue Passwort braucht mindestens 8 Zeichen.' }, 400);
+    const salt = randomHex(16);
+    const value = PBKDF2_ITER + ':' + salt + ':' + (await hashPassword(next, salt, PBKDF2_ITER));
+    await db.prepare('INSERT INTO auth (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('password', value).run();
+    const token = await makeToken(db, env);
     return json({ ok: true, token }, 200, { 'set-cookie': cookieFor(token) });
   }
 
@@ -343,10 +400,12 @@ async function handleApi(req, env, path) {
     return method === 'GET' ? redirect('/login', { 'set-cookie': clearCookie }) : json({ ok: true }, 200, { 'set-cookie': clearCookie });
   }
 
-  const isIn = await loggedIn(req, db);
+  const isIn = await loggedIn(req, db, env);
 
   if (method === 'GET' && path === '/api/sync') {
-    if (isIn) await seedTimetables(db).catch(() => {});
+    // Keine Daten ohne Anmeldung – auch nicht für den Übersichts-Monitor (deny by default)
+    if (!isIn) return json({ error: 'Bitte anmelden.', code: 'login' }, 401);
+    await seedTimetables(db, env).catch(() => {});
     const since = Math.max(0, parseInt(new URL(req.url).searchParams.get('since') || '0', 10) || 0);
     const [rev, rows] = await db.batch([
       db.prepare("SELECT v FROM meta WHERE k = 'rev'"),
@@ -355,26 +414,25 @@ async function handleApi(req, env, path) {
         : db.prepare('SELECT coll, id, data FROM docs WHERE rev > ?').bind(since),
     ]);
     const current = Number(rev.results[0]?.v ?? 0);
-    const visible = (r) => isIn || !PRIVATE_COLLS.has(r.coll);
     if (since > current) {
       // Server wurde zurückgesetzt: Gerät soll komplett neu laden
       const { results } = await db.prepare('SELECT coll, id, data FROM docs WHERE data IS NOT NULL').all();
-      return json({ rev: current, full: true, reset: true, docs: results.filter(visible).map((r) => toDoc(r, !isIn)) });
+      return json({ rev: current, full: true, reset: true, docs: results.map((r) => toDoc(r)) });
     }
-    return json({ rev: current, full: since === 0, docs: rows.results.filter(visible).map((r) => toDoc(r, !isIn)) });
+    return json({ rev: current, full: since === 0, docs: rows.results.map((r) => toDoc(r)) });
   }
 
   // Termine aus den Schulkalendern: nur angemeldet (die Links selbst verlassen den Server nie)
   if (method === 'GET' && path === '/api/kalender') {
     if (!isIn) return json({ error: 'Bitte anmelden.', code: 'login' }, 401);
     const force = new URL(req.url).searchParams.has('neu');
-    return json(await loadCalendar(db, force));
+    return json(await loadCalendar(db, env, force));
   }
 
   // Kalender-Links lesen/ändern: nur angemeldet
   if (path === '/api/kalender/quellen') {
     if (!isIn) return json({ error: 'Bitte anmelden.', code: 'login' }, 401);
-    if (method === 'GET') return json({ sources: await icsSources(db) });
+    if (method === 'GET') return json({ sources: await icsSources(db, env) });
     if (method === 'POST') {
       const body = await req.json().catch(() => null);
       const list = Array.isArray(body?.sources) ? body.sources : null;
@@ -411,12 +469,43 @@ async function handleApi(req, env, path) {
   return json({ error: 'Nicht gefunden' }, 404);
 }
 
+// ---------- Sicherheits-Header (R4) ----------
+function csp(nonce) {
+  return [
+    "default-src 'self'",
+    "script-src 'self'" + (nonce ? ` 'nonce-${nonce}'` : ''),
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // React/Framer setzen Inline-Styles
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "connect-src 'self'",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+function withSecurity(resp, nonce) {
+  const r = new Response(resp.body, resp);
+  const h = r.headers;
+  h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  h.set('X-Content-Type-Options', 'nosniff');
+  h.set('Referrer-Policy', 'same-origin');
+  h.set('X-Frame-Options', 'DENY');
+  h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  h.set('Cross-Origin-Opener-Policy', 'same-origin');
+  if ((h.get('content-type') || '').includes('text/html')) h.set('Content-Security-Policy', csp(nonce));
+  return r;
+}
+
 // ---------- Seiten ----------
-function loginPage(setup) {
+function loginPage(setup, nonce) {
   const title = setup ? 'Familien-Passwort festlegen' : 'Anmelden';
   const hint = setup
-    ? 'Lege einmal ein Passwort für die Familie fest (mind. 6 Zeichen). Damit meldet ihr Handys und Tablets an. Der Übersichts-Monitor unter <b>/monitor</b> braucht kein Passwort.'
-    : 'Zum Punkte-Sammeln und für den Eltern-Bereich bitte das Familien-Passwort eingeben. Das Gerät bleibt danach angemeldet.';
+    ? 'Lege einmal ein Passwort für die Familie fest (mind. 8 Zeichen). Damit meldet ihr Handys, Tablets und den Übersichts-Monitor an.'
+    : 'Bitte das Familien-Passwort eingeben – auch für den Übersichts-Monitor. Das Gerät bleibt danach ein Jahr angemeldet.';
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Punkte-Helden – ${title}</title><meta name="theme-color" content="#ff8a00"><link rel="icon" href="/icons/icon.svg">
 <style>
@@ -436,9 +525,8 @@ a{color:#7b61ff;font-weight:700;text-decoration:none}
 <div class="logo">⭐</div><h1>${title}</h1><p>${hint}</p>
 <div class="pwrow"><input type="password" id="pw" placeholder="Passwort" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus required>
 <button type="button" class="eye" id="eye" aria-label="Passwort anzeigen">👁️</button></div>
-<div class="err" id="err"></div><button id="b">Anmelden</button>
-<div class="mon"><a href="/monitor">📺 Zum Übersichts-Monitor</a></div></form>
-<script>
+<div class="err" id="err"></div><button id="b">Anmelden</button></form>
+<script nonce="${nonce}">
 const $=(i)=>document.getElementById(i),f=$('f'),err=$('err'),b=$('b'),pw=$('pw'),eye=$('eye');
 const KEY='punkte-helden:session';
 const me=async()=>{const t=localStorage.getItem(KEY)||'';const r=await fetch('/api/me',{cache:'no-store',headers:t?{'x-session':t}:{}});return r.ok?(await r.json()).loggedIn:false};
@@ -464,7 +552,10 @@ async function handlePage(req, env, url) {
   const db = env.DB;
   await ensureSchema(db);
 
-  if (path === '/login') return html(loginPage(false));
+  if (path === '/login') {
+    const nonce = randomHex(16);
+    return withSecurity(html(loginPage(false, nonce)), nonce);
+  }
   if (path === '/monitor/') return redirect('/monitor');
   if (path === '/stundenplan/') return redirect('/stundenplan');
   if (path === '/stundenplan') {
@@ -485,13 +576,14 @@ export default {
     const url = new URL(req.url);
     const path = url.pathname;
     try {
-      if (path.startsWith('/api/')) return await handleApi(req, env, path);
+      if (path.startsWith('/api/')) return withSecurity(await handleApi(req, env, path));
       if (env.DB && (path === '/' || path === '/index.html' || path === '/login' || path === '/monitor' || path === '/monitor/' || path === '/stundenplan' || path === '/stundenplan/')) {
-        return await handlePage(req, env, url);
+        const r = await handlePage(req, env, url);
+        return r.headers.has('Content-Security-Policy') ? r : withSecurity(r);
       }
     } catch (e) {
-      return json({ error: String((e && e.message) || e) }, 500);
+      return withSecurity(json({ error: String((e && e.message) || e) }, 500));
     }
-    return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Nicht gefunden', { status: 404 });
+    return withSecurity(env.ASSETS ? await env.ASSETS.fetch(req) : new Response('Nicht gefunden', { status: 404 }));
   },
 };

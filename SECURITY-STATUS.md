@@ -42,5 +42,5 @@
 3. **Familien-Passwort ändern**: Eltern-Bereich → ⚙️ Einstellungen → Geräte verbinden → „Familien-Passwort ändern“ (mind. 8 Zeichen, nicht erratbar).
 4. Pull Request `sicherheit/v1.0` prüfen und mergen (danach veröffentlicht GitHub automatisch).
 5. Übersichts-Monitor nach dem Update einmal mit dem Familien-Passwort anmelden.
-6. Altes Cloudflare-Konto: Worker `punkte-helden-app` und das GitHub-Secret `CLOUDFLARE_API_TOKEN` löschen, wenn nicht mehr gebraucht.
+6. ~~Alten Worker `punkte-helden-app` löschen~~ ✔ erledigt (2026-12-13, Datenbank im alten Konto bleibt erhalten). GitHub-Secret `CLOUDFLARE_API_TOKEN` und Branch `aufraeumen/alter-worker` noch löschen.
 7. GitHub: Settings → Code security → Dependabot alerts/security updates und Secret scanning einschalten.

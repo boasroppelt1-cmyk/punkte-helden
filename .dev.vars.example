@@ -1,0 +1,14 @@
+# Beispiel für lokale Tests mit "npx wrangler dev" (echte Werte gehören in .dev.vars, die nicht ins Repo kommt).
+# Im Live-Betrieb als Cloudflare-Secrets setzen: Dashboard → Workers & Pages → punkte-helden-app
+# → Einstellungen → Variablen und Geheimnisse → „Secret“ hinzufügen.
+
+# Optional: Hash des Familien-Passworts (sonst im Eltern-Bereich ändern; das ist der einfachere Weg)
+# Format: 100000:<salt>:<hash>
+PASSWORD_HASH=
+
+# Optional: Startwerte für die Schulkalender (persönliche Links, nie ins Repo!)
+# ICS_SOURCES=[{"kidId":"elia","url":"https://…"},{"kidId":"levi","url":"https://…"}]
+ICS_SOURCES=
+
+# Optional: Start-Stundenpläne als JSON-Liste (sonst im Eltern-Bereich → 📅 Stundenplan pflegen)
+TIMETABLES=

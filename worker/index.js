@@ -474,8 +474,39 @@ async function handleApi(req, env, path) {
   return json({ error: 'Nicht gefunden' }, 404);
 }
 
+// ---------- Sicherheits-Header (R4) ----------
+function csp(nonce) {
+  return [
+    "default-src 'self'",
+    "script-src 'self'" + (nonce ? ` 'nonce-${nonce}'` : ''),
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // React/Framer setzen Inline-Styles
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "connect-src 'self'",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+function withSecurity(resp, nonce) {
+  const r = new Response(resp.body, resp);
+  const h = r.headers;
+  h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  h.set('X-Content-Type-Options', 'nosniff');
+  h.set('Referrer-Policy', 'same-origin');
+  h.set('X-Frame-Options', 'DENY');
+  h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  h.set('Cross-Origin-Opener-Policy', 'same-origin');
+  if ((h.get('content-type') || '').includes('text/html')) h.set('Content-Security-Policy', csp(nonce));
+  return r;
+}
+
 // ---------- Seiten ----------
-function loginPage(setup) {
+function loginPage(setup, nonce) {
   const title = setup ? 'Familien-Passwort festlegen' : 'Anmelden';
   const hint = setup
     ? 'Lege einmal ein Passwort für die Familie fest (mind. 6 Zeichen). Damit meldet ihr Handys und Tablets an. Der Übersichts-Monitor unter <b>/monitor</b> braucht kein Passwort.'
@@ -501,7 +532,7 @@ a{color:#7b61ff;font-weight:700;text-decoration:none}
 <button type="button" class="eye" id="eye" aria-label="Passwort anzeigen">👁️</button></div>
 <div class="err" id="err"></div><button id="b">Anmelden</button>
 <div class="mon"><a href="/monitor">📺 Zum Übersichts-Monitor</a></div></form>
-<script>
+<script nonce="${nonce}">
 const $=(i)=>document.getElementById(i),f=$('f'),err=$('err'),b=$('b'),pw=$('pw'),eye=$('eye');
 const KEY='punkte-helden:session';
 const me=async()=>{const t=localStorage.getItem(KEY)||'';const r=await fetch('/api/me',{cache:'no-store',headers:t?{'x-session':t}:{}});return r.ok?(await r.json()).loggedIn:false};
@@ -527,7 +558,10 @@ async function handlePage(req, env, url) {
   const db = env.DB;
   await ensureSchema(db);
 
-  if (path === '/login') return html(loginPage(false));
+  if (path === '/login') {
+    const nonce = randomHex(16);
+    return withSecurity(html(loginPage(false, nonce)), nonce);
+  }
   if (path === '/monitor/') return redirect('/monitor');
   if (path === '/stundenplan/') return redirect('/stundenplan');
   if (path === '/stundenplan') {
@@ -548,13 +582,14 @@ export default {
     const url = new URL(req.url);
     const path = url.pathname;
     try {
-      if (path.startsWith('/api/')) return await handleApi(req, env, path);
+      if (path.startsWith('/api/')) return withSecurity(await handleApi(req, env, path));
       if (env.DB && (path === '/' || path === '/index.html' || path === '/login' || path === '/monitor' || path === '/monitor/' || path === '/stundenplan' || path === '/stundenplan/')) {
-        return await handlePage(req, env, url);
+        const r = await handlePage(req, env, url);
+        return r.headers.has('Content-Security-Policy') ? r : withSecurity(r);
       }
     } catch (e) {
-      return json({ error: String((e && e.message) || e) }, 500);
+      return withSecurity(json({ error: String((e && e.message) || e) }, 500));
     }
-    return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Nicht gefunden', { status: 404 });
+    return withSecurity(env.ASSETS ? await env.ASSETS.fetch(req) : new Response('Nicht gefunden', { status: 404 }));
   },
 };

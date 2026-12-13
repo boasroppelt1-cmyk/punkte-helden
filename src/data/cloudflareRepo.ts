@@ -70,9 +70,8 @@ export async function detectCloudflare(): Promise<boolean> {
 /** Anmeldeseite, danach zurück zur aktuellen Seite (z. B. /stundenplan) */
 const loginUrl = () => (location.pathname !== '/' ? '/login?next=' + encodeURIComponent(location.pathname) : '/login');
 
-/** Zur Anmeldeseite, wenn dieses Gerät nicht angemeldet ist (der Monitor braucht keine Anmeldung) */
+/** Zur Anmeldeseite, wenn dieses Gerät nicht angemeldet ist – gilt auch für den Übersichts-Monitor */
 export async function ensureLogin(): Promise<void> {
-  if (monitorOnly) return;
   try {
     const r = await fetch('/api/me', { cache: 'no-store', headers: sessionHeader() });
     const j = r.ok ? await r.json() : null;
@@ -175,7 +174,11 @@ export class CloudflareRepo implements Repo {
       await this.pull();
       this.setStatus(this.queue.length ? 'offline' : 'verbunden');
     } catch (e: any) {
-      if (e?.status === 401) this.setStatus('fehler', 'Bitte neu anmelden');
+      if (e?.status === 401) {
+        // Anmeldung abgelaufen oder Passwort geändert: auch der Monitor muss sich neu anmelden
+        this.setStatus('fehler', 'Bitte neu anmelden');
+        location.replace(loginUrl());
+      }
       else if (e?.status) this.setStatus('fehler', e.message);
       else this.setStatus('offline', this.queue.length ? this.queue.length + ' Änderung(en) warten' : undefined);
       if (!this.loaded) {
@@ -211,11 +214,9 @@ export class CloudflareRepo implements Repo {
         await this.call('/api/batch', { method: 'POST', body: JSON.stringify({ ops: chunk }) });
       } catch (e: any) {
         if (e?.status === 401 && e?.code === 'login') {
-          // Abgemeldet: Monitor schreibt nichts, sonst zur Anmeldung
-          if (!monitorOnly) {
-            location.replace(loginUrl());
-            throw e;
-          }
+          // Abgemeldet: zur Anmeldung
+          location.replace(loginUrl());
+          throw e;
         } else if (e?.status !== 400) throw e; // Abgelehnte Daten (400) verwerfen, sonst später erneut versuchen
       }
       this.queue.splice(0, chunk.length);

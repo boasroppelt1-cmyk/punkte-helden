@@ -720,8 +720,8 @@ function SyncSetup() {
           Status: <SyncBadge /> {sync.detail && <code>{sync.detail}</code>}
         </p>
         <p className="hint">
-          Die App läuft auf deinem Cloudflare-Server. Alle angemeldeten Geräte sehen die Punkte automatisch live. Der Übersichts-Monitor läuft ohne Anmeldung unter
-          <code>{location.origin}/monitor</code>.
+          Die App läuft auf deinem Cloudflare-Server. Alle angemeldeten Geräte sehen die Punkte automatisch live. Der Übersichts-Monitor läuft unter
+          <code>{location.origin}/monitor</code> und wird einmal mit dem Familien-Passwort angemeldet (bleibt dann ein Jahr angemeldet).
         </p>
         <CloudflareAccount />
       </section>

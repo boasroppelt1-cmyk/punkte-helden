@@ -4,8 +4,8 @@
 // /api/sync?since=<rev> ab, dadurch sehen Handy und Monitor alles live.
 //
 // Zugriff:
-// - /monitor ist ohne Anmeldung erreichbar (nur lesen).
-// - Alles andere (App, Punkte eintragen, Einstellungen) braucht das Familien-Passwort.
+// - Alles (App, Übersichts-Monitor, Punkte eintragen, Einstellungen) braucht das Familien-Passwort.
+//   Ohne Anmeldung gibt die API keine Daten heraus; die App leitet zur Anmeldeseite.
 //   Passwort-Hash: Datenbank (im Eltern-Bereich änderbar) → Secret PASSWORD_HASH → Übergangs-Hash (siehe unten).
 //   Angemeldete Geräte bleiben ein Jahr angemeldet (HttpOnly-Cookie).
 
@@ -346,15 +346,9 @@ function opToStmt(db, op) {
   throw new Error('Unbekannte Operation');
 }
 
-// Ohne Anmeldung (öffentlicher Monitor) keine Stundenpläne herausgeben
-const PRIVATE_COLLS = new Set(['timetables', 'changes']);
-
-function toDoc(r, hideSecrets) {
+function toDoc(r) {
   if (r.data === null) return { coll: r.coll, id: r.id, data: null };
-  const data = JSON.parse(r.data);
-  // Ohne Anmeldung (Monitor) den PIN-Hash des Eltern-Bereichs nicht herausgeben
-  if (hideSecrets && r.coll === 'meta' && r.id === 'settings' && data) delete data.pinHash;
-  return { coll: r.coll, id: r.id, data };
+  return { coll: r.coll, id: r.id, data: JSON.parse(r.data) };
 }
 
 async function handleApi(req, env, path) {
@@ -409,7 +403,9 @@ async function handleApi(req, env, path) {
   const isIn = await loggedIn(req, db, env);
 
   if (method === 'GET' && path === '/api/sync') {
-    if (isIn) await seedTimetables(db, env).catch(() => {});
+    // Keine Daten ohne Anmeldung – auch nicht für den Übersichts-Monitor (deny by default)
+    if (!isIn) return json({ error: 'Bitte anmelden.', code: 'login' }, 401);
+    await seedTimetables(db, env).catch(() => {});
     const since = Math.max(0, parseInt(new URL(req.url).searchParams.get('since') || '0', 10) || 0);
     const [rev, rows] = await db.batch([
       db.prepare("SELECT v FROM meta WHERE k = 'rev'"),
@@ -418,13 +414,12 @@ async function handleApi(req, env, path) {
         : db.prepare('SELECT coll, id, data FROM docs WHERE rev > ?').bind(since),
     ]);
     const current = Number(rev.results[0]?.v ?? 0);
-    const visible = (r) => isIn || !PRIVATE_COLLS.has(r.coll);
     if (since > current) {
       // Server wurde zurückgesetzt: Gerät soll komplett neu laden
       const { results } = await db.prepare('SELECT coll, id, data FROM docs WHERE data IS NOT NULL').all();
-      return json({ rev: current, full: true, reset: true, docs: results.filter(visible).map((r) => toDoc(r, !isIn)) });
+      return json({ rev: current, full: true, reset: true, docs: results.map((r) => toDoc(r)) });
     }
-    return json({ rev: current, full: since === 0, docs: rows.results.filter(visible).map((r) => toDoc(r, !isIn)) });
+    return json({ rev: current, full: since === 0, docs: rows.results.map((r) => toDoc(r)) });
   }
 
   // Termine aus den Schulkalendern: nur angemeldet (die Links selbst verlassen den Server nie)
@@ -509,8 +504,8 @@ function withSecurity(resp, nonce) {
 function loginPage(setup, nonce) {
   const title = setup ? 'Familien-Passwort festlegen' : 'Anmelden';
   const hint = setup
-    ? 'Lege einmal ein Passwort für die Familie fest (mind. 6 Zeichen). Damit meldet ihr Handys und Tablets an. Der Übersichts-Monitor unter <b>/monitor</b> braucht kein Passwort.'
-    : 'Zum Punkte-Sammeln und für den Eltern-Bereich bitte das Familien-Passwort eingeben. Das Gerät bleibt danach angemeldet.';
+    ? 'Lege einmal ein Passwort für die Familie fest (mind. 8 Zeichen). Damit meldet ihr Handys, Tablets und den Übersichts-Monitor an.'
+    : 'Bitte das Familien-Passwort eingeben – auch für den Übersichts-Monitor. Das Gerät bleibt danach ein Jahr angemeldet.';
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Punkte-Helden – ${title}</title><meta name="theme-color" content="#ff8a00"><link rel="icon" href="/icons/icon.svg">
 <style>
@@ -530,8 +525,7 @@ a{color:#7b61ff;font-weight:700;text-decoration:none}
 <div class="logo">⭐</div><h1>${title}</h1><p>${hint}</p>
 <div class="pwrow"><input type="password" id="pw" placeholder="Passwort" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus required>
 <button type="button" class="eye" id="eye" aria-label="Passwort anzeigen">👁️</button></div>
-<div class="err" id="err"></div><button id="b">Anmelden</button>
-<div class="mon"><a href="/monitor">📺 Zum Übersichts-Monitor</a></div></form>
+<div class="err" id="err"></div><button id="b">Anmelden</button></form>
 <script nonce="${nonce}">
 const $=(i)=>document.getElementById(i),f=$('f'),err=$('err'),b=$('b'),pw=$('pw'),eye=$('eye');
 const KEY='punkte-helden:session';

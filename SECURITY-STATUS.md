@@ -8,7 +8,7 @@
 - Live: https://punkte-helden.familyhub-ed0.workers.dev/ (Cloudflare-Konto Familyhub, Worker `punkte-helden`)
 - Typ: PWA (React/Vite) + Cloudflare Worker `punkte-helden` mit D1-Datenbank `punkteliste`
 - Veröffentlichung: Cloudflare (Familyhub) ist mit dem Repo verbunden und baut `main`; die GitHub Action ist nur noch Build-Prüfung ohne Zugangsdaten (R1: weniger Secrets)
-- Einstiegspunkte: `/`, `/login`, `/monitor` (ohne Anmeldung, nur lesen), `/stundenplan`, `/api/ping`, `/api/me`, `/api/login`, `/api/logout`, `/api/passwort`, `/api/sync`, `/api/batch`, `/api/kalender`, `/api/kalender/quellen`
+- Einstiegspunkte: `/`, `/login`, `/monitor` (mit Anmeldung), `/stundenplan`, `/api/ping`, `/api/me`, `/api/login`, `/api/logout`, `/api/passwort`, `/api/sync`, `/api/batch`, `/api/kalender`, `/api/kalender/quellen`
 - Externe Dienste: Elternnachricht-Kalender (ICS, serverseitig abgerufen), Google Fonts
 - Geheimnisse: Familien-Passwort (Hash), Kalender-Links, Sitzungsschlüssel (D1), GitHub-Secret `CLOUDFLARE_API_TOKEN`
 
@@ -19,7 +19,7 @@
 | Hoch | R1/R2 | worker/index.js (`PASSWORD_HASH`) | Prüfwert des Familien-Passworts öffentlich, nur 5000 PBKDF2-Runden → offline erratbar | Behoben: Passwort im Eltern-Bereich änderbar, 100000 Runden, Hash nur in D1, alter Hash läuft danach aus. **Passwort jetzt ändern** |
 | Hoch | R2 | worker/index.js `/api/login` | Kein Rate-Limit (nur 600 ms Pause, parallele Versuche unbegrenzt) | Behoben: Sperre nach 10 Fehlversuchen je IP / 15 min |
 | Mittel | R4 | worker/index.js | Keine Security-Header (CSP, HSTS, nosniff, Referrer, frame-ancestors) | Behoben (CSP mit Nonce auf der Login-Seite) |
-| Mittel | R2/R6 | `/api/sync` ohne Anmeldung | Monitor ist ohne Passwort erreichbar: Namen, Punkte und hochgeladene Bilder der Kinder für jeden mit der Adresse lesbar | **Offen – Entscheidung nötig** (Vorschlag: geheimer Monitor-Link mit Schlüssel oder Monitor einmal anmelden) |
+| Mittel | R2/R6 | `/api/sync` ohne Anmeldung | Monitor war ohne Passwort erreichbar: Namen, Punkte und hochgeladene Bilder der Kinder für jeden mit der Adresse lesbar | Behoben: keine Daten ohne Anmeldung, auch der Monitor meldet sich mit dem Familien-Passwort an |
 | Mittel | R2 | worker/index.js (Sitzungen) | Abmelden löscht nur das Cookie; das Token bleibt bis zu 1 Jahr gültig (auch in localStorage als `x-session`) | Offen – Vorschlag: Sitzungsliste in D1, Abmelden serverseitig, kürzere Laufzeit |
 | Mittel | R2 | src/screens/Parent.tsx | Eltern-PIN wird nur in der App geprüft; jedes angemeldete Gerät kann per API Einträge bestätigen | Offen – Vorschlag: Eltern-Aktionen serverseitig mit PIN absichern |
 | Mittel | R3 | `/api/kalender/quellen` | Beliebige https-Adressen werden serverseitig abgerufen (nur angemeldet) | Offen – Vorschlag: Allowlist (elternnachricht.de, icloud.com, calendar.google.com) |
@@ -28,7 +28,8 @@
 | Niedrig | R5 | index.html | Google Fonts ohne Integrity-Hash | Offen – Vorschlag: Schrift selbst hosten |
 
 ## Schnelltests (lokal, `wrangler dev --local`, eigenes Test-Passwort)
-- Schreiben, Kalender, Stundenpläne ohne Anmeldung → 401 ✔
+- Schreiben, Lesen (`/api/sync`), Kalender, Stundenpläne ohne Anmeldung → 401 ✔
+- `/monitor` ohne Anmeldung → Login-Seite, danach zurück zum Monitor ✔
 - Login mit leer / 3000 Zeichen / `' OR 1=1 --` / `<script>` → 401 ✔
 - 10 Fehlversuche → 429, auch für das richtige Passwort ✔
 - Passwortwechsel: falsches altes → 401, zu kurz → 400, danach anderes Gerät abgemeldet, altes Passwort ungültig ✔
@@ -40,6 +41,6 @@
 2. **Kalender-Links erneuern**: In der Elternnachricht-App für beide Kinder neue Kalender-Links erzeugen (die alten stehen in der öffentlichen Git-Historie) und im Eltern-Bereich → 📅 Stundenplan eintragen.
 3. **Familien-Passwort ändern**: Eltern-Bereich → ⚙️ Einstellungen → Geräte verbinden → „Familien-Passwort ändern“ (mind. 8 Zeichen, nicht erratbar).
 4. Pull Request `sicherheit/v1.0` prüfen und mergen (danach veröffentlicht GitHub automatisch).
-5. Entscheiden, ob der Übersichts-Monitor weiter ohne Passwort erreichbar sein soll.
+5. Übersichts-Monitor nach dem Update einmal mit dem Familien-Passwort anmelden.
 6. Altes Cloudflare-Konto: Worker `punkte-helden-app` und das GitHub-Secret `CLOUDFLARE_API_TOKEN` löschen, wenn nicht mehr gebraucht.
 7. GitHub: Settings → Code security → Dependabot alerts/security updates und Secret scanning einschalten.

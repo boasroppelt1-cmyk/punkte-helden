@@ -50,7 +50,7 @@ npm run deploy:cloudflare
 | Gerät | Adresse |
 |---|---|
 | Handy / Tablet | `https://punkte-helden.familyhub-ed0.workers.dev` → im Browser „Zum Home-Bildschirm“ |
-| Übersichts-Monitor | `…workers.dev/monitor` (ohne Anmeldung) |
+| Übersichts-Monitor | `…workers.dev/monitor` (einmal mit dem Familien-Passwort anmelden) |
 | Eltern-Bereich | `…workers.dev/#/eltern` |
 
 Unter ⚙️ Eltern-Bereich → „Geräte verbinden“ steht der Sync-Status.
@@ -64,8 +64,8 @@ Das erste Gerät, das die neue Adresse öffnet, legt die Startdaten an. Damit El
 
 ## Anmeldung
 
-- **Übersichts-Monitor:** `https://punkte-helden.familyhub-ed0.workers.dev/monitor` – ohne Anmeldung, nur anzeigen.
-- **Alles andere** (Punkte eintragen, Eltern-Bereich): Familien-Passwort. Jedes Gerät bleibt danach ein Jahr angemeldet.
+- **Übersichts-Monitor:** `https://punkte-helden.familyhub-ed0.workers.dev/monitor` – einmal mit dem Familien-Passwort anmelden, das Gerät bleibt ein Jahr angemeldet.
+- **Alles** (Monitor, Punkte eintragen, Eltern-Bereich): Familien-Passwort. Ohne Anmeldung gibt der Server keine Daten heraus. Jedes Gerät bleibt danach ein Jahr angemeldet.
 - Das Passwort ist fest im Worker eingestellt, nur als Hash (`PASSWORD_HASH` in `worker/index.js`, dort steht auch, wie man einen neuen erzeugt). Ein neuer Hash meldet alle Geräte ab.
 - Gerät abmelden: Eltern-Bereich → „Geräte verbinden“.
 - Ohne Anmeldung nimmt der Server keine Änderungen an.

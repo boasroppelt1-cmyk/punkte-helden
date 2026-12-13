@@ -31,6 +31,7 @@ const SCHEMA = [
   "INSERT OR IGNORE INTO meta (k, v) VALUES ('rev', 0)",
   'CREATE TABLE IF NOT EXISTS auth (k TEXT PRIMARY KEY, v TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS cache (k TEXT PRIMARY KEY, v TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS login_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL)',
 ];
 
 let schemaReady = false;
@@ -135,6 +136,26 @@ async function checkPassword(db, env, pw) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- Schutz gegen Passwort-Raten: max. 10 Fehlversuche je Adresse in 15 Minuten ----------
+const FAIL_MAX = 10;
+const FAIL_WINDOW = 15 * 60e3;
+const clientIp = (req) => (req.headers.get('cf-connecting-ip') || 'unbekannt').slice(0, 64);
+async function isLocked(db, req) {
+  const r = await db.prepare('SELECT n, t FROM login_fail WHERE ip = ?').bind(clientIp(req)).first();
+  return !!r && Date.now() - r.t < FAIL_WINDOW && r.n >= FAIL_MAX;
+}
+async function noteFail(db, req) {
+  const now = Date.now();
+  await db
+    .prepare('INSERT INTO login_fail (ip, n, t) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET n = CASE WHEN ? - t > ? THEN 1 ELSE n + 1 END, t = CASE WHEN ? - t > ? THEN ? ELSE t END')
+    .bind(clientIp(req), now, now, FAIL_WINDOW, now, FAIL_WINDOW, now)
+    .run();
+  // Alte Einträge gelegentlich aufräumen
+  if (Math.random() < 0.05) await db.prepare('DELETE FROM login_fail WHERE ? - t > ?').bind(now, FAIL_WINDOW).run();
+}
+const clearFails = (db, req) => db.prepare('DELETE FROM login_fail WHERE ip = ?').bind(clientIp(req)).run();
+const tooMany = () => json({ error: 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.' }, 429);
 
 // ---------- Schulkalender (ICS aus der Elternnachricht-App) ----------
 // Die Links sind persönlich und bleiben auf dem Server: Der Worker holt die Kalender,
@@ -349,11 +370,14 @@ async function handleApi(req, env, path) {
 
   if (method === 'POST' && path === '/api/login') {
     const body = await req.json().catch(() => ({}));
-    const pw = typeof body.password === 'string' ? body.password : '';
+    const pw = typeof body.password === 'string' ? body.password.slice(0, 500) : '';
+    if (await isLocked(db, req)) return tooMany();
     if (!(await checkPassword(db, env, pw))) {
+      await noteFail(db, req);
       await sleep(600);
       return json({ error: 'Falsches Passwort.' }, 401);
     }
+    await clearFails(db, req);
     const token = await makeToken(db, env);
     return json({ ok: true, token }, 200, { 'set-cookie': cookieFor(token) });
   }
@@ -362,9 +386,11 @@ async function handleApi(req, env, path) {
   if (method === 'POST' && path === '/api/passwort') {
     if (!(await loggedIn(req, db, env))) return json({ error: 'Bitte anmelden.', code: 'login' }, 401);
     const body = await req.json().catch(() => ({}));
-    const current = typeof body.current === 'string' ? body.current : '';
+    const current = typeof body.current === 'string' ? body.current.slice(0, 500) : '';
     const next = typeof body.next === 'string' ? normalize(body.next) : '';
+    if (await isLocked(db, req)) return tooMany();
     if (!(await checkPassword(db, env, current))) {
+      await noteFail(db, req);
       await sleep(600);
       return json({ error: 'Das bisherige Passwort stimmt nicht.' }, 401);
     }

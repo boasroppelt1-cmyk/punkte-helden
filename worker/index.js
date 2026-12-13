@@ -125,22 +125,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------- Schulkalender (ICS aus der Elternnachricht-App) ----------
 // Die Links sind persönlich und bleiben auf dem Server: Der Worker holt die Kalender,
 // die Geräte bekommen nur die Termine. Ändern im Eltern-Bereich → 📅 Stundenplan.
-const DEFAULT_ICS = [
-  {
-    kidId: 'elia',
-    url: 'https://www.elternnachricht.de/eltern-kalender/01982d00-2d82-7b28-834a-787c003426dd/ics/d6518e9b-3c51-4456-88ba-39ddbe49e0b2-7e6c641a-bb24-487d-8b93-f119d90d603f',
-  },
-  {
-    kidId: 'levi',
-    url: 'https://www.elternnachricht.de/eltern-kalender/019f7f9d-7a41-713a-a996-364f1231cdf0/ics/3192bedd-4ace-4483-9572-4eb4d31c2efb-2a1d6e07-929f-4b71-89fa-849c03dc2136',
-  },
-];
-// Startpläne (von den Fotos, gültig ab 09.11.2026). Werden beim ersten angemeldeten Abruf
-// einmal in die Datenbank gelegt und stehen so nicht in der öffentlichen App.
-const DEFAULT_TIMETABLES = [{"match":"elia","title":"Klasse M11 · 4. Klasse","validFrom":"2026-11-09","legend":"FA = Freiarbeit (Frau Becker)","periods":[{"id":"s1","label":"1. Stunde","start":"07:45","end":"08:45"},{"id":"s2","label":"2. Stunde","start":"08:45","end":"09:30"},{"id":"s3","label":"3. Stunde","start":"09:30","end":"10:15"},{"id":"p1","label":"Hofpause","start":"10:15","end":"10:40","pause":true},{"id":"s4","label":"4. Stunde","start":"10:45","end":"11:30"},{"id":"s5","label":"5. Stunde","start":"11:35","end":"12:20"},{"id":"p2","label":"Hofpause","start":"12:20","end":"12:30","pause":true},{"id":"s6","label":"6. Stunde","start":"12:30","end":"13:15"}],"days":[{"s1":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s2":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s3":{"subject":"Englisch","teacher":"Frau Kowalski"},"s4":{"subject":"Religion","teacher":"Frau Kowalski"},"s5":{"subject":"Musik","teacher":"Frau Kusch"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s2":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s3":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s4":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s5":{"subject":"Sport","teacher":"Frau Kaiser"},"s6":{"subject":"Sport","teacher":"Frau Kaiser"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Gerontopoulou"},"s2":{"subject":"Freiarbeit","teacher":"Frau Gerontopoulou"},"s3":{"subject":"Englisch","teacher":"Frau Kowalski"},"s4":{"subject":"Englisch","teacher":"Frau Kowalski"},"s5":{"subject":"Religion","teacher":"Frau Kowalski"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s2":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s3":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s4":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s5":{"subject":"Sachunterricht","teacher":"Frau Aßmann"},"s6":{"subject":"Sachunterricht","teacher":"Frau Aßmann"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s2":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s3":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s4":{"subject":"Freiarbeit","teacher":"Frau Becker"},"s5":{"subject":"Kunst","teacher":"Herr Jarosch"},"s6":{"subject":"Kunst","teacher":"Herr Jarosch"}}],"changedAt":0},{"match":"levi","title":"Klasse M9 · 1. Klasse","validFrom":"2026-11-09","legend":"FA = Freiarbeit (Deutsch, Mathematik, Sachunterricht) · Jekits = Musikunterricht der Musikschule Heiligenhaus","periods":[{"id":"s1","label":"1. Stunde","start":"07:45","end":"08:45"},{"id":"s2","label":"2. Stunde","start":"08:45","end":"09:30"},{"id":"s3","label":"3. Stunde","start":"09:30","end":"09:50"},{"id":"p1","label":"Frühstücks- & Hofpause","start":"09:50","end":"10:40","pause":true},{"id":"s4","label":"4. Stunde","start":"10:45","end":"11:30"},{"id":"s5","label":"5. Stunde","start":"11:35","end":"12:20"},{"id":"p2","label":"Hofpause","start":"12:20","end":"12:30","pause":true},{"id":"s6","label":"6. Stunde","start":"12:30","end":"13:15"}],"days":[{"s1":{"subject":"Freiarbeit · Lesen","teacher":"Frau Kaiser"},"s2":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s3":{"subject":"Religion","teacher":"Frau Becker"},"s4":{"subject":"Musik","teacher":"Herr Jarosch"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s2":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s3":{"subject":"Freiarbeit"},"s4":{"subject":"Freiarbeit"},"s5":{"subject":"Sach/Kunst"},"s6":{"subject":"Sach/Kunst","teacher":"Frau Kowalski"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s2":{"subject":"Freiarbeit"},"s3":{"subject":"Jekits","teacher":"Frau Einighammer und Frau Helmes"},"s4":{"subject":"Sport","teacher":"Frau Assmann"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s2":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s3":{"subject":"Sport"},"s4":{"subject":"Freiarbeit"}},{"s1":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s2":{"subject":"Freiarbeit","teacher":"Frau Kaiser"},"s3":{"subject":"Freiarbeit","teacher":"Frau Kusch"},"s4":{"subject":"Freiarbeit · Lesen"}}],"changedAt":0}];
+// Keine persönlichen Links im Code (öffentliches Repo): Startwerte kommen aus dem Cloudflare-Secret
+// ICS_SOURCES (JSON-Liste [{"kidId":"…","url":"https://…"}]) oder werden im Eltern-Bereich eingetragen.
+function envJson(env, name) {
+  try {
+    const v = env && env[name];
+    return v ? JSON.parse(v) : null;
+  } catch {
+    return null;
+  }
+}
+const defaultIcs = (env) => {
+  const list = envJson(env, 'ICS_SOURCES');
+  return Array.isArray(list) ? list : [];
+};
+// Startpläne stehen nicht im öffentlichen Code (Kinder- und Lehrerdaten). Optional als Cloudflare-Secret
+// TIMETABLES (JSON-Liste wie früher, mit "match"); sonst im Eltern-Bereich → 📅 Stundenplan pflegen.
 
-async function seedTimetables(db) {
+async function seedTimetables(db, env) {
   if (await getAuth(db, 'tt_seeded')) return;
+  const DEFAULT_TIMETABLES = envJson(env, 'TIMETABLES');
+  if (!Array.isArray(DEFAULT_TIMETABLES) || !DEFAULT_TIMETABLES.length) return;
   const { results: have } = await db.prepare("SELECT id FROM docs WHERE coll = 'timetables' AND data IS NOT NULL").all();
   const { results: kids } = await db.prepare("SELECT id, data FROM docs WHERE coll = 'kids' AND data IS NOT NULL").all();
   if (!kids.length) return; // noch keine Kinder angelegt: später nochmal
@@ -159,14 +164,14 @@ async function seedTimetables(db) {
 const CAL_TTL = 3600e3; // jede Stunde neu holen
 const CAL_TZ = 'Europe/Berlin';
 
-async function icsSources(db) {
+async function icsSources(db, env) {
   const raw = await getAuth(db, 'ics_sources');
-  if (!raw) return DEFAULT_ICS;
+  if (!raw) return defaultIcs(env);
   try {
     const list = JSON.parse(raw);
-    return Array.isArray(list) ? list : DEFAULT_ICS;
+    return Array.isArray(list) ? list : defaultIcs(env);
   } catch {
-    return DEFAULT_ICS;
+    return defaultIcs(env);
   }
 }
 
@@ -247,10 +252,10 @@ function parseIcs(text, kidId) {
   return out;
 }
 
-async function loadCalendar(db, force) {
+async function loadCalendar(db, env, force) {
   const row = await db.prepare("SELECT v, t FROM cache WHERE k = 'calendar'").first();
   if (row && !force && Date.now() - row.t < CAL_TTL) return JSON.parse(row.v);
-  const sources = await icsSources(db);
+  const sources = await icsSources(db, env);
   const from = addDay(new Date().toISOString().slice(0, 10), -7);
   const to = addDay(from, 200);
   const results = await Promise.all(
@@ -346,7 +351,7 @@ async function handleApi(req, env, path) {
   const isIn = await loggedIn(req, db);
 
   if (method === 'GET' && path === '/api/sync') {
-    if (isIn) await seedTimetables(db).catch(() => {});
+    if (isIn) await seedTimetables(db, env).catch(() => {});
     const since = Math.max(0, parseInt(new URL(req.url).searchParams.get('since') || '0', 10) || 0);
     const [rev, rows] = await db.batch([
       db.prepare("SELECT v FROM meta WHERE k = 'rev'"),
@@ -368,13 +373,13 @@ async function handleApi(req, env, path) {
   if (method === 'GET' && path === '/api/kalender') {
     if (!isIn) return json({ error: 'Bitte anmelden.', code: 'login' }, 401);
     const force = new URL(req.url).searchParams.has('neu');
-    return json(await loadCalendar(db, force));
+    return json(await loadCalendar(db, env, force));
   }
 
   // Kalender-Links lesen/ändern: nur angemeldet
   if (path === '/api/kalender/quellen') {
     if (!isIn) return json({ error: 'Bitte anmelden.', code: 'login' }, 401);
-    if (method === 'GET') return json({ sources: await icsSources(db) });
+    if (method === 'GET') return json({ sources: await icsSources(db, env) });
     if (method === 'POST') {
       const body = await req.json().catch(() => null);
       const list = Array.isArray(body?.sources) ? body.sources : null;

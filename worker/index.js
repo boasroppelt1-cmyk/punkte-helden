@@ -6,7 +6,7 @@
 // Zugriff:
 // - /monitor ist ohne Anmeldung erreichbar (nur lesen).
 // - Alles andere (App, Punkte eintragen, Einstellungen) braucht das Familien-Passwort.
-//   Das Passwort ist fest eingestellt (nur als PBKDF2-Hash, siehe PASSWORD_HASH).
+//   Passwort-Hash: Datenbank (im Eltern-Bereich änderbar) → Secret PASSWORD_HASH → Übergangs-Hash (siehe unten).
 //   Angemeldete Geräte bleiben ein Jahr angemeldet (HttpOnly-Cookie).
 
 const COLLS = new Set(['kids', 'tasks', 'entries', 'rewards', 'icons', 'timetables', 'changes', 'meta']);
@@ -14,12 +14,15 @@ const MAX_DOC = 1_500_000;
 const MAX_OPS = 200;
 const COOKIE = 'ph_session';
 const SESSION_DAYS = 365;
-const PBKDF2_ITER = 5000;
+const PBKDF2_ITER_LEGACY = 5000;
+const PBKDF2_ITER = 100000; // Höchstwert, den Cloudflare Workers für PBKDF2 erlaubt
 // Fest eingestelltes Familien-Passwort als "salt:hash" (PBKDF2-SHA256, 5000 Runden),
 // berechnet aus dem normalisierten Passwort (klein geschrieben, siehe normalize()).
 // Neues Passwort: node -e "const c=require('crypto'),s=c.randomBytes(16).toString('hex');console.log(s+':'+c.pbkdf2Sync('neues-passwort-klein',s,5000,32,'sha256').toString('hex'))"
 // Ein neuer Hash meldet automatisch alle Geräte ab.
-const PASSWORD_HASH = '2ccb8f1ca66bd5e15a9e2f7d0b513542:5c2395316dbb3c27951f457ac6771c63bb39329772aa6c92834f608c145e76de';
+// ÜBERGANG: Dieser alte Hash stand öffentlich im Code. Er gilt nur, bis im Eltern-Bereich ein neues
+// Passwort gesetzt wird (dann liegt der Hash nur noch in der Datenbank) oder das Secret PASSWORD_HASH existiert.
+const LEGACY_PASSWORD_HASH = '2ccb8f1ca66bd5e15a9e2f7d0b513542:5c2395316dbb3c27951f457ac6771c63bb39329772aa6c92834f608c145e76de';
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS docs (coll TEXT NOT NULL, id TEXT NOT NULL, data TEXT, rev INTEGER NOT NULL, PRIMARY KEY (coll, id))',
@@ -55,10 +58,21 @@ async function getAuth(db, k) {
   return r ? r.v : null;
 }
 
-async function hashPassword(pw, salt) {
+async function hashPassword(pw, salt, iterations = PBKDF2_ITER) {
   const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: PBKDF2_ITER }, key, 256);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations }, key, 256);
   return hex(bits);
+}
+
+/** Aktuell gültiger Passwort-Hash: Datenbank (im Eltern-Bereich gesetzt) → Secret PASSWORD_HASH → alter Übergangs-Hash */
+async function currentPassword(db, env) {
+  const parse = (v) => {
+    const parts = String(v || '').split(':');
+    if (parts.length === 3 && /^\d+$/.test(parts[0])) return { iter: +parts[0], salt: parts[1], hash: parts[2] };
+    if (parts.length === 2) return { iter: PBKDF2_ITER_LEGACY, salt: parts[0], hash: parts[1] };
+    return null;
+  };
+  return parse(await getAuth(db, 'password')) || parse(env && env.PASSWORD_HASH) || parse(LEGACY_PASSWORD_HASH);
 }
 
 function sameString(a, b) {
@@ -84,25 +98,25 @@ async function sign(db, payload) {
 }
 
 // Sitzungen hängen am Passwort: neues Passwort = alle Geräte abgemeldet
-const sessionPayload = (exp) => exp + '|' + PASSWORD_HASH.split(':')[0];
+const sessionPayload = (exp, pw) => exp + '|' + pw.salt;
 
-async function makeToken(db) {
+async function makeToken(db, env) {
   const exp = String(Date.now() + SESSION_DAYS * 864e5);
-  return exp + '.' + (await sign(db, sessionPayload(exp)));
+  return exp + '.' + (await sign(db, sessionPayload(exp, await currentPassword(db, env))));
 }
 const cookieFor = (token) => `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
 const clearCookie = `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
 // Anmeldung per Cookie oder (falls der Browser keine Cookies behält) per Header x-session
-async function validToken(db, token) {
+async function validToken(db, env, token) {
   const m = /^([0-9]+)\.([0-9a-f]{64})$/.exec(token || '');
   if (!m || Number(m[1]) < Date.now()) return false;
-  return sameString(m[2], await sign(db, sessionPayload(m[1])));
+  return sameString(m[2], await sign(db, sessionPayload(m[1], await currentPassword(db, env))));
 }
-async function loggedIn(req, db) {
+async function loggedIn(req, db, env) {
   const c = (req.headers.get('cookie') || '').match(new RegExp('(?:^|;\\s*)' + COOKIE + '=([^;]+)'));
-  if (c && (await validToken(db, c[1]))) return true;
-  return validToken(db, req.headers.get('x-session'));
+  if (c && (await validToken(db, env, c[1]))) return true;
+  return validToken(db, env, req.headers.get('x-session'));
 }
 
 // Verzeiht Groß/Klein, Umlaute (ö = oe), Leerzeichen statt Bindestrich und lange Striche vom iPhone
@@ -115,9 +129,9 @@ function normalize(pw) {
     .replace(/[\s\u2010-\u2015\u2212_]+/g, '-');
 }
 
-async function checkPassword(pw) {
-  const [salt, hash] = PASSWORD_HASH.split(':');
-  return sameString(hash, await hashPassword(normalize(pw), salt));
+async function checkPassword(db, env, pw) {
+  const cur = await currentPassword(db, env);
+  return !!cur && sameString(cur.hash, await hashPassword(normalize(pw), cur.salt, cur.iter));
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -330,17 +344,35 @@ async function handleApi(req, env, path) {
   const method = req.method;
 
   if (method === 'GET' && path === '/api/me') {
-    return json({ loggedIn: await loggedIn(req, db), passwordSet: true });
+    return json({ loggedIn: await loggedIn(req, db, env), passwordSet: true, legacyPassword: !(await getAuth(db, 'password')) && !env.PASSWORD_HASH });
   }
 
   if (method === 'POST' && path === '/api/login') {
     const body = await req.json().catch(() => ({}));
     const pw = typeof body.password === 'string' ? body.password : '';
-    if (!(await checkPassword(pw))) {
+    if (!(await checkPassword(db, env, pw))) {
       await sleep(600);
       return json({ error: 'Falsches Passwort.' }, 401);
     }
-    const token = await makeToken(db);
+    const token = await makeToken(db, env);
+    return json({ ok: true, token }, 200, { 'set-cookie': cookieFor(token) });
+  }
+
+  // Familien-Passwort ändern: nur angemeldet und mit dem bisherigen Passwort. Meldet alle anderen Geräte ab.
+  if (method === 'POST' && path === '/api/passwort') {
+    if (!(await loggedIn(req, db, env))) return json({ error: 'Bitte anmelden.', code: 'login' }, 401);
+    const body = await req.json().catch(() => ({}));
+    const current = typeof body.current === 'string' ? body.current : '';
+    const next = typeof body.next === 'string' ? normalize(body.next) : '';
+    if (!(await checkPassword(db, env, current))) {
+      await sleep(600);
+      return json({ error: 'Das bisherige Passwort stimmt nicht.' }, 401);
+    }
+    if (next.length < 8 || next.length > 200) return json({ error: 'Das neue Passwort braucht mindestens 8 Zeichen.' }, 400);
+    const salt = randomHex(16);
+    const value = PBKDF2_ITER + ':' + salt + ':' + (await hashPassword(next, salt, PBKDF2_ITER));
+    await db.prepare('INSERT INTO auth (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('password', value).run();
+    const token = await makeToken(db, env);
     return json({ ok: true, token }, 200, { 'set-cookie': cookieFor(token) });
   }
 
@@ -348,7 +380,7 @@ async function handleApi(req, env, path) {
     return method === 'GET' ? redirect('/login', { 'set-cookie': clearCookie }) : json({ ok: true }, 200, { 'set-cookie': clearCookie });
   }
 
-  const isIn = await loggedIn(req, db);
+  const isIn = await loggedIn(req, db, env);
 
   if (method === 'GET' && path === '/api/sync') {
     if (isIn) await seedTimetables(db, env).catch(() => {});

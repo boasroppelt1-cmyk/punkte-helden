@@ -818,3 +818,6 @@ code { background: #f3f0ff; padding: 1px 6px; border-radius: 6px; font-size: .85
   .mon-award { flex: 0 1 auto; width: clamp(64px, 10vw, 140px); }
   .mon-award small { font-size: clamp(.75rem, 1.6vw, 1.15rem); }
 }
+
+/* Familien-Passwort ändern */
+.pw-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; max-width: 420px; }

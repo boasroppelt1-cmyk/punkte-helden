@@ -780,12 +780,79 @@ function SyncSetup() {
 }
 
 function CloudflareAccount() {
+  const SESSION = 'punkte-helden:session';
+  const [legacy, setLegacy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [cur, setCur] = useState('');
+  const [n1, setN1] = useState('');
+  const [n2, setN2] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const headers = (): Record<string, string> => {
+    const t = localStorage.getItem(SESSION);
+    return t ? { 'content-type': 'application/json', 'x-session': t } : { 'content-type': 'application/json' };
+  };
+  useEffect(() => {
+    fetch('/api/me', { cache: 'no-store', headers: headers() })
+      .then((r) => r.json())
+      .then((j) => setLegacy(!!j.legacyPassword))
+      .catch(() => {});
+  }, []);
+  const save = async () => {
+    setMsg('');
+    if (n1.length < 8) return setMsg('Das neue Passwort braucht mindestens 8 Zeichen.');
+    if (n1 !== n2) return setMsg('Die beiden neuen Passwörter sind nicht gleich.');
+    setBusy(true);
+    try {
+      const r = await fetch('/api/passwort', { method: 'POST', headers: headers(), body: JSON.stringify({ current: cur, next: n1 }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.token) {
+        localStorage.setItem(SESSION, j.token);
+        setLegacy(false);
+        setOpen(false);
+        setCur('');
+        setN1('');
+        setN2('');
+        setMsg('✅ Neues Passwort gespeichert. Alle anderen Geräte müssen sich neu anmelden.');
+      } else setMsg(j.error || 'Das hat nicht geklappt.');
+    } catch {
+      setMsg('Keine Verbindung zum Server.');
+    }
+    setBusy(false);
+  };
   return (
-    <p className="hint">
-      🔑 Das Familien-Passwort ist fest eingestellt.{' '}
-      <a className="btn no" href="/login?logout=1">
-        Dieses Gerät abmelden
-      </a>
-    </p>
+    <div className="pw-box">
+      {legacy && (
+        <p className="error">
+          ⚠️ Es gilt noch das alte Familien-Passwort, dessen Prüfwert öffentlich im Code stand. Bitte jetzt ein neues Passwort festlegen.
+        </p>
+      )}
+      {!open ? (
+        <div className="te-row wrap">
+          <button className="btn primary" onClick={() => setOpen(true)}>
+            🔑 Familien-Passwort ändern
+          </button>
+          <a className="btn no" href="/login?logout=1">
+            Dieses Gerät abmelden
+          </a>
+        </div>
+      ) : (
+        <div className="pw-form">
+          <input className="input" type="password" autoComplete="current-password" placeholder="Bisheriges Passwort" value={cur} onChange={(e) => setCur(e.target.value)} />
+          <input className="input" type="password" autoComplete="new-password" placeholder="Neues Passwort (mind. 8 Zeichen)" value={n1} onChange={(e) => setN1(e.target.value)} />
+          <input className="input" type="password" autoComplete="new-password" placeholder="Neues Passwort wiederholen" value={n2} onChange={(e) => setN2(e.target.value)} />
+          <div className="te-row wrap">
+            <button className="btn primary" disabled={busy || !cur || !n1} onClick={save}>
+              {busy ? 'Wird gespeichert…' : 'Speichern'}
+            </button>
+            <button className="btn" onClick={() => setOpen(false)}>
+              Abbrechen
+            </button>
+          </div>
+          <p className="hint">Groß-/Kleinschreibung spielt keine Rolle. Danach müssen sich alle anderen Geräte neu anmelden; der Übersichts-Monitor nicht.</p>
+        </div>
+      )}
+      {msg && <p className="hint">{msg}</p>}
+    </div>
   );
 }
